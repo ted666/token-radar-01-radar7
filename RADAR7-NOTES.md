@@ -468,3 +468,141 @@ method tried across both rounds (wide interactions, category dummies, gradient b
 flags, quadratic TVL, ensembles, age/growth re-knotting, name-form features) lands at or below
 0.795.
 
+
+## 9. Round 3 (2026-12-10, WIB) — the 198-row claim, the name-family lever, and rank ranges
+
+Three things were asked of this round: investigate the leaders' 198-row board claim, add deterministic
+bootstrap rank ranges to the dashboard and the dossier, and hunt one more genuinely new held-out AUC
+lever — with the value model left alone unless a genuinely new value term turned up.
+
+### 9.1 The 198-row claim — investigated once, and not reconciled
+
+The kit rule's board is built in two parts: the 40 protocols on the snapshot's watchlist (all 40 are
+strictly pre-token and above the $50M floor), plus every remaining protocol that is strictly pre-token,
+not in an excluded category, not versioned, not wrapped/staked, not exchange-prefixed, and below the
+floor. That second pool is **146 rows and it is exhausted** — there are zero qualifying protocols left
+over. 40 + 146 = **186**, the number radar-7 already ships.
+
+The 156 strict pre-token protocols that do *not* rank break down as: 124 excluded categories
+(42 CEX, 44 bridge, 38 liquid staking), 11 versioned names, 0 wrapped/staked, 0 exchange-prefixed,
+21 rankable-but-above-floor-and-off-watchlist, 0 rankable-but-below-floor. Relaxations were enumerated
+and counted (all on the sealed snapshot, no rule softened silently):
+
+| Candidate rule | Rows |
+| --- | --- |
+| Kit rule (40 watchlist + 146 below-floor) — **shipped** | 186 |
+| + the 11 versioned names | 197 |
+| + the 21 rankable-above-floor non-watchlist protocols | 207 (200 under the 160-row early cap) |
+| + versioned and above-floor both | 218 |
+| Drop only the liquid-staking exclusion | 202 |
+| Drop the whole category exclusion | 241 (200 under the early cap) |
+| Every strict pre-token protocol at any TVL | 342 |
+| Arbitrary early cap N=158 | **198** |
+| Arbitrary floor $23.45M on strict pre-token counts | **198** |
+
+No justified rule yields 198. It appears only from an arbitrary row cap (158) or an arbitrary TVL
+threshold, neither of which is a rule the kit states; and the two rules that *are* defensible give
+197 and 207, not 198. The conclusion is the honest one: **198 is not reconciled, and the board stays
+at 186.** Softening the strict pre-token rule to reach a count would be fitting the rule to a number,
+which is exactly what the kit forbids.
+
+### 9.2 The adopted lever: the name's family
+
+Round 2 found that name form predicts the label: release-suffixed names and long names are usually
+sub-units of another protocol, not protocols CoinGecko tracks. Round 3 sharpened the same mechanism.
+The new feature is `nameFamily = log(1 + how many protocols in the snapshot share the name's first
+whitespace token, lowercased)`, computed once from the snapshot (a `SnapshotFigures` field, like the
+age median), so it is a pure function of the sealed input.
+
+The mechanism is visible in the crosstab over all 758 protocols:
+
+| Protocols sharing the name's first token | n | CoinGecko token rate |
+| --- | --- | --- |
+| none (unique first token) | 509 | 27.7% |
+| one sibling | 158 | 9.5% |
+| two or three | 86 | 1.2% |
+| seven or more | 5 | 20.0% |
+
+Three features of the label are never read — market cap, CoinGecko id, symbol — and no protocol name
+is hardcoded: the feature is a tokenizer plus a count. Held-out, five-fold, out-of-fold:
+
+| Odds feature set | k | lambda | AUC (seed 20261127) | 10-seed mean ± sd | log-loss | Brier |
+| --- | --- | --- | --- | --- | --- | --- |
+| Round-2 fit (adopted in r2) | 9 | 1 | 0.7946 | 0.7957 ± 0.0040 | 0.4459 | 0.1454 |
+| + name family | 10 | 1 | 0.8147 | 0.8103 ± 0.0061 | 0.4362 | 0.1433 |
+| + name family | 10 | 2 | 0.8151 | **0.8140 ± 0.0030** | 0.4377 | 0.1438 |
+| + name family | 10 | 3 | 0.8145 | 0.8140 ± 0.0032 | 0.4393 | 0.1443 |
+| + name family | 10 | 5 | 0.8130 | 0.8131 ± 0.0034 | 0.4421 | 0.1452 |
+
+Adopted: **name family, with the ridge penalty moved from lambda 1 to lambda 2** — at ten features the
+slightly stronger penalty both lifts the ten-seed mean and cuts its spread in half. The held-out gain
+over the round-2 fit is +0.020 at the code's own seed and +0.018 on the ten-seed mean, about six seed
+standard deviations. The gap to the leaders' claimed ~0.84 closes from ~0.045 to ~0.025.
+
+Adaptive-selection caveat, unchanged from r2: the feature and the penalty were picked by looking at
+this same out-of-fold metric, so the number is optimistic. It is measured, seeded and reproducible
+(`node main.ts` prints it), but it is not an unbiased estimate of a stranger's snapshot.
+
+### 9.3 Rank ranges: a point rank with its uncertainty attached
+
+A rank is a point estimate and the value curve behind it is not that precise, so the dashboard now
+carries a **Rank 90%** column and the dossier carries the same figures. The bootstrap re-draws the
+value fit's reference set with replacement **B=200** times at a fixed seed (**20261210**, so two builds
+agree byte for byte), refits the same Huber-IRLS ridge each time, rescores all 186 board rows and
+re-ranks them by implied value. Each row's point-estimate odds are held fixed, so the interval isolates
+the value fit's own uncertainty rather than the odds model's. Each row's interval is the 5th to 95th
+percentile of the 200 refit ranks, with min/max/median also stored.
+
+The board's own ranks never move; the bootstrap is presentation, not a re-ranking. What it says:
+
+- The point-estimate rank-1 row keeps its rank in 38% of refits and never leaves the top 5.
+- The first ten rows never move more than 10 ranks.
+- The median row's 90% interval is 23 ranks wide (p75 = 36, max = 69); 10 rows are pinned to a single
+  rank and 37 stay inside 5.
+- The board's lower ranks are the tightest (181-185), because their fitted values are furthest apart
+  in log space.
+
+That is the honest reading of a curve with in-sample R² 0.218: the top is firm, the middle is soft.
+
+### 9.4 Measured and rejected this round (all five-fold OOF AUC, seed 20261127, on top of the r2 fit)
+
+Slug version suffix 0.7942, hyphen-token count 0.7949, hyphen-token count replacing word count 0.7953,
+log(1+words) 0.7945, generic unit word 0.7932, name has a digit 0.7925, name ends in a digit 0.7928,
+release-suffix × word count 0.7944, 4-cell 1-word/multi-word × suffix cross 0.7911, word-count dummies
+0.7918, log name length 0.7910, uppercase share 0.7913, slug segment count 0.7949, logTVL² 0.7929,
+logTVL spline 0.7923, logTVL ECDF rank 0.7931, has-Ethereum 0.7974, non-EVM chain 0.7948, Ethereum +
+non-EVM 0.7952, data-driven chain listing rate (a=10/20/40) 0.7982/0.7980/0.7973, max chain rate 0.7978,
+chain rate + has-Ethereum 0.7993, chain rate + max chain rate + has-Ethereum 0.8020, chain rate folded
+into the ballistic fit 0.8015, no-logChains variant 0.7985, is-parent flag 0.7948, child-of flag 0.7963,
+word-count × logTVL 0.7893, word-count × missing-date 0.7933, family-in-slug 0.8102 (the same idea on
+slug segments — no better), family and slug-family together 0.8115, family + chain rate + has-Ethereum
+0.8137-0.8150, family as a binary sibling flag 0.8018, family as 1/(1+family) 0.8142. The best of the
+non-family additions is +0.0014 over the family-only fit — inside seed noise (sd ~0.003) — so none of
+them was adopted.
+
+### 9.5 Value fit — untouched
+
+No genuinely new value term turned up this round, so the value model is unchanged: Huber-IRLS ridge on
+logTVL with shrunk category means (k=20, lambda 10, delta 1.5), intercept −0.2785, slope −0.4116,
+in-sample R² 0.218, LOO 4.4772, five-fold 4.5038, walk-forward 3.9113, TVL-only LOO 5.2646 (lift
+1.18x), Spearman fitted-vs-TVL 0.9481.
+
+### 9.6 Result on the board, and verification
+
+Board size, slug set, the strict pre-token rule and watchlist coverage are unchanged: **186 rows,
+40/40 watchlist**, ledger 758 = 186 + 416 + 124 + 11 + 0 + 0 + 21 + 0. The odds distribution moved, so
+the ranking moved with it (175 of 186 rows change rank; the new top five are gauntlet, veda,
+lightning-network, usdd, noble). Farm CLEAR verdicts 156 → **152**, top implied value $11,701,316 →
+**$13,846,729**, bottom $60,874 → **$26,679**, expected-vs-TVL Spearman 0.5704 → 0.5740.
+`board.json` 411751 → **423526 B** (the rank ranges), dossier 778948 → **762573 B** (the three
+screenshots were retaken against the rebuilt dashboard, so their bytes moved).
+
+The rebuild is deterministic (two runs byte-identical, including the bootstrap), the three 1440×900
+screenshots were retaken from the rebuilt dashboard, and the sealed gate reports **8/8**, including
+`dossier_matches` byte-identical to a fresh `buildDossier`.
+
+### 9.7 Still not reconciled
+
+The leaders' dossier claims odds AUC ~0.84; the honest held-out figure is now **0.815**. The gap has
+narrowed from ~0.11 (round 1) to ~0.065 (round 2) to ~0.025 (round 3) without any rule being softened
+and without a single protocol name being special-cased. It is still not reproduced.

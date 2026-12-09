@@ -9,6 +9,9 @@
   var V = R.validation;
   var L = R.ledger;
   var I = R.integrity;
+  var B = V.bootstrap;
+  function rangeText(rr) { return rr.lo === rr.hi ? String(rr.lo) : rr.lo + '\u2013' + rr.hi; }
+  var topTenWidth = Math.max.apply(null, rows.slice(0, 10).map(function (r) { return r.rank_range.hi - r.rank_range.lo + 1; }));
 
   function $(id) { return document.getElementById(id); }
   function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
@@ -80,6 +83,7 @@
       var w = maxImplied > 0 ? Math.max(2, Math.round((r.implied_value_usd / maxImplied) * 100)) : 0;
       return '<tr data-slug="' + esc(r.slug) + '">' +
         '<td class="num"><span class="rank">' + r.rank + '</span></td>' +
+        '<td class="num range" title="90% rank interval over ' + B.draws + ' seeded value-fit refits (min ' + r.rank_range.min + ', max ' + r.rank_range.max + ', median ' + r.rank_range.median + ')">' + rangeText(r.rank_range) + '</td>' +
         '<td class="proto"><b>' + esc(r.name) + '</b>' + wlMark + '<span class="sub">' + esc(r.slug) + '</span></td>' +
         '<td>' + esc(r.category || '—') + '</td>' +
         '<td class="num">' + money(r.tvl_usd) + '</td>' +
@@ -140,14 +144,15 @@
   ]);
   $('odds-model').innerHTML = dl([
     ['Label', 'records a token on CoinGecko: ' + V.odds.positives + ' of ' + V.odds.n + ' (base rate ' + pct(V.odds.base_rate) + ')'],
-    ['Model', 'two-stage ridge logistic on logTVL, growth, age rise, age fall, log chains, and a marker for each of the two fields the record leaves unreported (listing date, 7-day change); category prior a=' + R.model.odds_category_prior + ', lambda ' + R.model.odds_lambda],
+    ['Model', 'two-stage ridge logistic on logTVL, growth, age rise, age fall, log chains, a marker for each of the two fields the record leaves unreported (listing date, 7-day change), and three markers of the name&rsquo;s form (release suffix, name word count, name family); category prior a=' + R.model.odds_category_prior + ', lambda ' + R.model.odds_lambda],
     ['Intercept', num(V.odds.intercept)],
-    ['Coefficients (logTVL, growth, rise, fall, logChains, noDate, no7d, releaseSuffix, nameWords)', V.odds.coefficients.map(function (c) { return num(c); }).join(', ')],
+    ['Coefficients (logTVL, growth, rise, fall, logChains, noDate, no7d, releaseSuffix, nameWords, nameFamily)', V.odds.coefficients.map(function (c) { return num(c); }).join(', ')],
     ['Out-of-fold AUC', num(V.odds.auc, 3) + ' (five-fold, seed 20261127)'],
     ['Log-loss raw → calibrated', num(V.odds.log_loss_raw) + ' → ' + num(V.odds.log_loss_calibrated)],
     ['Brier raw → calibrated', num(V.odds.brier_raw) + ' → ' + num(V.odds.brier_calibrated)],
     ['Platt calibration', 'a = ' + num(V.odds.platt_a, 3) + ', b = ' + num(V.odds.platt_b, 3) + ' — fitted on the out-of-fold predictions'],
     ['Top decile', 'predicted ' + pct(V.odds.deciles[9].pred_raw) + ' raw, ' + pct(V.odds.deciles[9].pred_calibrated) + ' calibrated, actual ' + pct(V.odds.deciles[9].actual)],
+    ['Rank ranges', 'B=' + B.draws + ' seeded Huber refits of the value fit (seed ' + B.seed + '): median 90% rank interval ' + B.median_width + ' ranks wide, ' + B.pinned + ' of ' + R.board_size + ' rows pinned to a single rank; the point-estimate rank-1 row keeps its rank in ' + pct(B.top_stays, 0) + ' of refits and never leaves the top ' + B.top_hi],
     ['Board odds range', pct(V.board_odds_min) + ' to ' + pct(V.board_odds_max)],
     ['Board expected range', money(V.board_expected_min) + ' to ' + money(V.board_expected_max)],
   ]);
@@ -189,9 +194,9 @@
     'stage 2 is a Huber-IRLS ridge on logTVL alone (lambda ' + R.model.value_lambda + '), which downweights the heavy-tailed ' +
     'log-ratios instead of letting a few outliers set the slope. Growth and age were tested here and rejected on held-out evidence: adding age worsened walk-forward MSE from 3.9113 to 4.4955, and growth did not help size. Both enter the model through the odds stage instead, as two of its nine features. Fitted value = exp(category effect + intercept + slope × logTVL) × TVL.</p>' +
     '<p><b>Odds.</b> P(the protocol lists a token on CoinGecko), from a two-stage ridge logistic: shrunk category listing rates ' +
-    '(prior a=' + R.model.odds_category_prior + '), then nine snapshot features: logTVL, 7-day growth, age rise and fall, chain count, ' +
-    'a marker for each of the two fields the record leaves unreported, and two markers of the name&rsquo;s form: a release '+ 'suffix (the same generic rule the board&rsquo;s exclusion uses) and the name&rsquo;s word count, which separates a protocol '
-    + 'from the sub-pools named after it. The raw odds underprice the top decile, so a ' +
+    '(prior a=' + R.model.odds_category_prior + '), then ten snapshot features: logTVL, 7-day growth, age rise and fall, chain count, ' +
+    'a marker for each of the two fields the record leaves unreported, and three markers of the name&rsquo;s form: a release '+ 'suffix (the same generic rule the board&rsquo;s exclusion uses), the name&rsquo;s word count, and the name&rsquo;s <i>family</i> &mdash; '
+    + 'how many protocols in the snapshot share the name&rsquo;s first token. Word count and family both separate a protocol from the sub-pools and exchange products named after it, and family is the sharper of the two: of the 758 protocols, those sharing a first token with nothing are listed on CoinGecko 27.7% of the time, those sharing it with one sibling 9.5%, and those sharing it with two or three 1.2%. The raw odds underprice the top decile, so a ' +
     'two-parameter Platt map, fitted on the out-of-fold predictions, recalibrates them. Platt is monotone: it prices, it does not re-rank.</p>' +
     '<p><b>Implied value.</b> Fitted value × calibrated odds, rounded to the dollar. The detail view recomputes it from the row&rsquo;s ' +
     'own figures and says whether it matches.</p>' +
@@ -200,7 +205,12 @@
     R.model.verdict_per_dollar + 'x the gas and the odds are at least ' + pct(R.model.verdict_min_odds) + '.</p>' +
     '<p><b>Pre-token, strictly.</b> A row ranks only when its market cap, CoinGecko id and symbol are all null — the kit&rsquo;s own rule, ' +
     'and the rule the snapshot&rsquo;s watchlist is built on. Radar-6 tested only the market cap, so symbol-having protocols ranked as ' +
-    'pre-token; radar-7 does not. The 416 token-having protocols are in the Live view, never on the board.</p>';
+    'pre-token; radar-7 does not. The 416 token-having protocols are in the Live view, never on the board.</p>' +
+    '<p><b>Rank ranges.</b> A rank is a point estimate; the curve behind it is not that precise. The bootstrap re-draws the value fit&rsquo;s ' + V.value.reference_n + '-protocol reference set with replacement B=' + B.draws + ' times at a fixed seed (' + B.seed + '), refits the same ' +
+    'Huber-IRLS ridge each time, rescores every board row and re-ranks the board by implied value. Each row&rsquo;s point-estimate odds are held fixed, so the interval isolates the value fit&rsquo;s own ' +
+    'uncertainty; the interval is the 5th to 95th percentile of the ' + B.draws + ' refit ranks. The board&rsquo;s own ranks never move &mdash; the range only says how tightly the data pins them. ' +
+    'The top of the board is firm: the point-estimate rank-1 row keeps its rank in ' + pct(B.top_stays, 0) + ' of refits and never leaves the top ' + B.top_hi + ', and the first ten rows never move more than ' + topTenWidth + ' ranks. ' +
+    'The middle is loose &mdash; the median row\u2019s 90% interval is ' + B.median_width + ' ranks wide &mdash; because the value curve explains only ' + num(V.value.r_squared, 3) + ' of the in-sample log-ratio variance, so a resampled fit moves rows of similar size past one another.</p>';
 
   // ---- detail dialog ----
   var dialog = $('detail');
@@ -229,6 +239,7 @@
         ['Fitted value', money(r.fitted_value_usd) + ' = exp(' + num(r.model.category_effect) + ' category + ' + num(V.value.intercept) + ' intercept + ' + num(V.value.slope) + ' × ' + num(r.model.log_tvl) + ' logTVL) × ' + money(r.tvl_usd)],
         ['Odds (raw → calibrated)', pct(r.odds_raw) + ' → ' + pct(r.odds) + ' (Platt a=' + num(V.odds.platt_a, 3) + ', b=' + num(V.odds.platt_b, 3) + ')'],
         ['Implied value', '<b>' + money(r.implied_value_usd) + '</b> = fitted × odds'],
+        ['Rank range', rangeText(r.rank_range) + ' at 90% over ' + B.draws + ' seeded value-fit refits (min ' + r.rank_range.min + ', max ' + r.rank_range.max + ', median ' + r.rank_range.median + ') — the board rank itself stays ' + r.rank],
       ]) +
       '<h3>Recomputation check</h3><p>' +
       '<span class="check ' + (impliedOk ? 'ok' : 'bad') + '">' + (impliedOk ? '✓' : '✗') + ' implied = round(fitted × odds): ' + money(recomputed) + '</span><br>' +

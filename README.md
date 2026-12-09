@@ -35,24 +35,36 @@ odds of listing a token. Every figure follows from the sealed DeFiLlama snapshot
    the 113 are still tokenless), not a proxy for the label — the label's own columns (market
    cap, CoinGecko id, symbol) are never features.
 
-6. **The odds fit gained two name-form features (round 2).** A flag for a name that ends in a
+6. **The odds fit gained three name-form features (round 2, extended in round 3).** A flag for a name that ends in a
    release suffix (`Aave V3`, `Blend Pools V2`) and the name's whitespace-separated word count.
-   Both mark a record as a *sub-unit* of another protocol rather than a protocol CoinGecko tracks
-   on its own, and both are negative predictors of the label, not proxies for it: release-suffixed
-   names record a token 1.3% of the time against 23.1% of the rest (78 rows), and the token rate
-   falls 36.6% (one word, n=243) → 15.0% (two words, n=413) → 6.5% (three, n=92). Held-out, they
-   lift the five-fold out-of-fold AUC from 0.7246 to **0.7946** (seed 20261127) and 0.7229 ± 0.0067
-   to **0.7957 ± 0.0040** over ten shuffle seeds, with log-loss 0.4845 → 0.4459 and Brier
-   0.1567 → 0.1454. The label's own columns are still never read, and no protocol name is
-   hardcoded: the suffix rule is the same generic DefiLlama release-marker rule the board's own
-   exclusion uses, and the word count is a plain tokenizer.
+   All three mark a record as a *sub-unit* of another protocol rather than a protocol CoinGecko
+   tracks on its own, and all three are negative predictors of the label, not proxies for it:
+   release-suffixed names record a token 1.3% of the time against 23.1% of the rest (78 rows), and
+   the token rate falls 36.6% (one word, n=243) → 15.0% (two words, n=413) → 6.5% (three, n=92).
+   Round 3 added the sharpest of them, the **name family**: log(1 + how many protocols in the
+   snapshot share the name's first token). A protocol whose first token is unique records a token
+   27.7% of the time, one with a single sibling 9.5%, one with two or three 1.2%. Held-out, the
+   three together lift the five-fold out-of-fold AUC from 0.7246 to **0.8147** (seed 20261127) and
+   0.7229 ± 0.0067 to **0.8140 ± 0.0030** over ten shuffle seeds (the ridge penalty rises from
+   lambda 1 to 2 as the feature count grows), with log-loss 0.4845 → 0.4377 and Brier 0.1567 →
+   0.1438. The label's own columns are still never read, and no protocol name is hardcoded: the
+   suffix rule is the same generic DefiLlama release-marker rule the board's own exclusion uses,
+   and the word count, the first token and the family count are plain tokenizers over the names
+   the snapshot already carries.
 
 What did *not* beat the base-5 odds fit (all out-of-fold AUC, five-fold seed 20261127): wide
 interactions 0.681, category dummies 0.685, gradient boosting 0.613–0.629, best single
 feature 0.649, Ethereum/Solana/Base flags 0.678–0.685, logTVL² 0.681, logTVL×growth 0.682,
-an unrestricted single age term 0.682, a rank-average ensemble with the base-5 fit 0.691. The
-leaders' claimed 0.84 is still not reproducible from this snapshot with honest held-out
-validation, by any method tried. See `RADAR7-NOTES.md` for the full evidence tables.
+an unrestricted single age term 0.682, a rank-average ensemble with the base-5 fit 0.691. Round 3
+re-tested the name-form neighbourhood on top of the round-2 fit and found the family count, then
+measured twenty-two other additions that did not earn their place (best of them +0.0014): slug
+version suffix, hyphen-token counts, generic unit words, name digits, digit endings, word-count
+dummies, the 1-word/multi-word × release-suffix cross, name length, uppercase share, slug
+segments, logTVL², a logTVL spline, a logTVL ECDF rank, has-Ethereum / non-EVM flags, a data-driven
+chain listing rate, max chain rate, release-suffix × word count, word count × logTVL, word count ×
+missing date, parent / child-of flags, and two of those bundled. The leaders' claimed 0.84 is
+still not reproducible from this snapshot with honest held-out validation, by any method tried;
+the gap is now about 0.025. See `RADAR7-NOTES.md` for the full evidence tables.
 
 ## Model
 
@@ -62,9 +74,9 @@ validation, by any method tried. See `RADAR7-NOTES.md` for the full evidence tab
   intercept + slope × logTVL) × TVL. Full fit: intercept −0.2785, slope −0.4116.
 - **Odds.** P(the protocol lists a token on CoinGecko): two-stage ridge logistic on logTVL,
   winsorized 7-day growth, age rise, age fall, log chain count, a marker for each of the two
-  fields the record leaves unreported (listing date, 7-day change), and two markers of the
-  record's name form (release suffix, word count) (category prior a=80, lambda 1), then Platt
-  calibration. Out-of-fold AUC 0.795, log-loss 0.4459, Brier 0.1454.
+  fields the record leaves unreported (listing date, 7-day change), and three markers of the
+  record's name form (release suffix, word count, name family) (category prior a=80, lambda 2),
+  then Platt calibration. Out-of-fold AUC 0.815, log-loss 0.4377, Brier 0.1438.
 - **Implied value.** Fitted value × calibrated odds, rounded to the dollar. The detail view
   recomputes it from the row's own figures.
 - **Farm plans.** Ten actions plus a costed verdict per row: 12 on-chain actions at the main

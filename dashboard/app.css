@@ -58,6 +58,7 @@ tbody tr:hover { background: var(--soft-2); }
 #live tbody tr, #deciles tbody tr { cursor: default; }
 #live tbody tr:hover, #deciles tbody tr:hover { background: none; }
 #board tbody td:nth-child(9) { font-weight: 650; color: var(--accent-deep); }
+.range { color: var(--muted); font-size: 12px; }
 .rank { display: inline-block; min-width: 26px; padding: 1px 6px; border-radius: 6px; background: var(--soft-2); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
 .proto b { font-weight: 650; }
 .sub { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }

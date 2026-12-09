@@ -99,7 +99,7 @@ export const MODEL: ModelConstants = {
   value_huber_delta: 1.5,
   value_huber_iters: 25,
   odds_category_prior: 80,
-  odds_lambda: 1,
+  odds_lambda: 2,
   odds_irls_iters: 60,
   platt_lambda: 0.01,
   farm_actions: 12,
@@ -116,6 +116,41 @@ export const EARLY_ROWS = 160;
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
+
+/** How many seeded value-model refits the rank ranges come from. */
+export const BOOTSTRAP_DRAWS = 200;
+
+/** The bootstrap's seed: fixed, so the ranges are as reproducible as the ranks. */
+export const BOOTSTRAP_SEED = 20261210;
+
+/** One board row's rank under a seeded bootstrap of the value fit. */
+export interface RankRange {
+  /** 5th percentile of the refits' ranks. */
+  lo: number;
+  /** 95th percentile of the refits' ranks. */
+  hi: number;
+  /** Lowest rank any refit gave the row. */
+  min: number;
+  /** Highest rank any refit gave the row. */
+  max: number;
+  /** Median rank over the refits. */
+  median: number;
+}
+
+/** The bootstrap's own summary, for the model panel. */
+export interface BootstrapRanks {
+  draws: number;
+  seed: number;
+  /** Median width (hi - lo + 1) of the 90% rank interval across the board. */
+  median_width: number;
+  /** Rows whose 90% interval is a single rank. */
+  pinned: number;
+  /** The point-estimate rank-1 row's 90% interval. */
+  top_lo: number;
+  top_hi: number;
+  /** Share of refits in which the point-estimate rank-1 row stays rank 1. */
+  top_stays: number;
+}
 
 /** A farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
@@ -150,6 +185,7 @@ export interface BoardRow {
     odds_raw: number;
     odds: number;
   };
+  rank_range: RankRange;
   farm_steps: string[];
 }
 
@@ -174,6 +210,7 @@ export interface RadarRow {
     log_tvl: number;
     category_effect: number;
   };
+  rank_range: RankRange;
   farm_steps: string[];
 }
 
@@ -241,6 +278,7 @@ export interface Validation {
   board_odds_max: number;
   farm_clear: number;
   farm_total: number;
+  bootstrap: BootstrapRanks;
 }
 
 /** The 758-accounted ledger: every protocol in the snapshot, in exactly one bucket. */
@@ -451,6 +489,14 @@ export interface SnapshotFigures {
   growthLow: number;
   /** Highest 7-day change among protocols with a market cap above zero. */
   growthHigh: number;
+  /** How many protocols carry each name's first token (lowercased): the name-family count. */
+  nameFamily: Map<string, number>;
+}
+
+/** A protocol name's first whitespace token, lowercased; '' for an empty name. */
+export function firstToken(name: string): string {
+  const t = (name ?? '').trim();
+  return t.length === 0 ? '' : t.split(/\s+/)[0]!.toLowerCase();
 }
 
 /** The figures, computed once from the snapshot (never hardcoded). */
@@ -462,10 +508,16 @@ export function snapshotFigures(snapshot: Snapshot): SnapshotFigures {
   const growths = snapshot.protocols
     .filter((p) => (p.mcap_usd ?? 0) > 0 && p.change_7d !== null)
     .map((p) => p.change_7d!);
+  const nameFamily = new Map<string, number>();
+  for (const p of snapshot.protocols) {
+    const t = firstToken(p.name);
+    nameFamily.set(t, (nameFamily.get(t) ?? 0) + 1);
+  }
   return {
     medianAge: medianSorted(ages),
     growthLow: Math.min(...growths),
     growthHigh: Math.max(...growths),
+    nameFamily,
   };
 }
 
@@ -526,6 +578,7 @@ export function oddsFeatures(p: SnapshotProtocol, fig: SnapshotFigures, asOf: st
     p.change_7d === null ? 1 : 0,
     VERSIONED.test(p.name) ? 1 : 0,
     nameWordCount(p),
+    Math.log(fig.nameFamily.get(firstToken(p.name)) ?? 1),
   ];
 }
 
@@ -1181,9 +1234,74 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants, fig: Snaps
         odds_raw: s.rawR,
         odds: s.oddsR,
       },
+      rank_range: { lo: i + 1, hi: i + 1, min: i + 1, max: i + 1, median: i + 1 },
       farm_steps: farmSteps(s.p, s.age, s.implied, s.oddsR, model).map(stepText),
     };
   });
+}
+
+/**
+ * Rank ranges by bootstrap. The board's own ranks never move; this answers "how tightly does
+ * the data pin them?". B seeded resamples with replacement of the value fit's reference set,
+ * each refit with the same Huber-IRLS ridge, each rescoring every board row's fitted value and
+ * re-ranking the board by implied value (the row's point-estimate odds are held fixed, so the
+ * interval is the value fit's own uncertainty). Seeded, so two runs agree byte for byte.
+ */
+export function bootstrapRankRanges(
+  snapshot: Snapshot,
+  model: ModelConstants,
+  board: BoardRow[],
+  draws: number = BOOTSTRAP_DRAWS,
+  seed: number = BOOTSTRAP_SEED,
+): { ranges: Map<string, RankRange>; summary: BootstrapRanks } {
+  const ref = referenceSet(snapshot);
+  const ys = ref.map(logRatio);
+  const cats = ref.map((p) => p.category);
+  const n = ref.length;
+  const index = bySlug(snapshot.protocols);
+  const rnd = mulberry32(seed);
+  const samples = new Map<string, number[]>();
+  for (const r of board) samples.set(r.slug, []);
+  const top = board[0]!.slug;
+  let topStays = 0;
+  for (let b = 0; b < draws; b++) {
+    const idxs = new Array<number>(n);
+    for (let k = 0; k < n; k++) idxs[k] = Math.floor(rnd() * n);
+    const vm = fitValueOn(ref, ys, cats, idxs, model);
+    const scored = board.map((r) => {
+      const p = index.get(r.slug)!;
+      const fittedR = Math.round(fittedValue(p, vm));
+      return { slug: r.slug, implied: Math.max(1, Math.round(fittedR * r.odds)) };
+    });
+    scored.sort((a, c) => c.implied - a.implied || (a.slug < c.slug ? -1 : a.slug > c.slug ? 1 : 0));
+    for (let i = 0; i < scored.length; i++) samples.get(scored[i]!.slug)!.push(i + 1);
+    if (scored[0]!.slug === top) topStays++;
+  }
+  const pick = (sorted: number[], p: number): number => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]!;
+  const ranges = new Map<string, RankRange>();
+  const widths: number[] = [];
+  let pinned = 0;
+  for (const r of board) {
+    const s = samples.get(r.slug)!.slice().sort((a, c) => a - c);
+    const rr: RankRange = { lo: pick(s, 0.05), hi: pick(s, 0.95), min: s[0]!, max: s[s.length - 1]!, median: pick(s, 0.5) };
+    ranges.set(r.slug, rr);
+    widths.push(rr.hi - rr.lo + 1);
+    if (rr.lo === rr.hi) pinned++;
+  }
+  const ws = widths.slice().sort((a, c) => a - c);
+  const topR = ranges.get(top)!;
+  return {
+    ranges,
+    summary: {
+      draws,
+      seed,
+      median_width: ws[Math.floor(ws.length / 2)]!,
+      pinned,
+      top_lo: topR.lo,
+      top_hi: topR.hi,
+      top_stays: topStays / draws,
+    },
+  };
 }
 
 /** The live-token protocols, by market cap, for the dashboard's Live token view. */
@@ -1225,6 +1343,7 @@ export function radarRow(row: BoardRow, watchlist: boolean): RadarRow {
       log_tvl: row.model.log_tvl,
       category_effect: row.model.category_effect,
     },
+    rank_range: row.rank_range,
     farm_steps: row.farm_steps,
   };
 }
@@ -1234,6 +1353,12 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
   const fig = snapshotFigures(snapshot);
   const { odds, fitted: om } = validateOdds(snapshot, model, fig);
   const board = buildBoard(snapshot, model, fig, om);
+  // Rank ranges: seeded bootstrap of the value fit. Board order and ranks stay untouched.
+  const { ranges, summary: bootstrap } = bootstrapRankRanges(snapshot, model, board);
+  for (const r of board) {
+    const rr = ranges.get(r.slug);
+    if (rr !== undefined) r.rank_range = rr;
+  }
   const live = liveRows(snapshot);
   const early = board.filter((r) => !snapshot.watchlist.includes(r.slug)).length;
   const value = validateValue(snapshot, model);
@@ -1308,6 +1433,7 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
       board_odds_max: Math.max(...board.map((r) => r.odds)),
       farm_clear: clear,
       farm_total: board.length,
+      bootstrap,
     },
     ledger: {
       total: snapshot.protocols.length,
