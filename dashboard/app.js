@@ -167,7 +167,7 @@
     '<p><b>Value.</b> The reference set is the ' + V.value.reference_n + ' protocols whose token trades with a market cap. ' +
     'For each, y = log(market cap / TVL). Stage 1 takes shrunk category means (prior k=' + R.model.value_category_prior + '); ' +
     'stage 2 is a Huber-IRLS ridge on logTVL alone (lambda ' + R.model.value_lambda + '), which downweights the heavy-tailed ' +
-    'log-ratios instead of letting a few outliers set the slope. Fitted value = exp(category effect + intercept + slope × logTVL) × TVL.</p>' +
+    'log-ratios instead of letting a few outliers set the slope. Growth and age were tested here and rejected on held-out evidence: adding age worsened walk-forward MSE from 3.9113 to 4.4955, and growth did not help size. Both enter the model through the odds stage instead, as two of its seven features. Fitted value = exp(category effect + intercept + slope × logTVL) × TVL.</p>' +
     '<p><b>Odds.</b> P(the protocol lists a token on CoinGecko), from a two-stage ridge logistic: shrunk category listing rates ' +
     '(prior a=' + R.model.odds_category_prior + '), then seven snapshot features: logTVL, 7-day growth, age rise and fall, chain count, ' +
     'and a marker for each of the two fields the record leaves unreported. The raw odds underprice the top decile, so a ' +
