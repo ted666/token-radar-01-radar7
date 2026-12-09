@@ -30,6 +30,13 @@
 //      (An independent Python prototype agrees within fold noise: AUC 0.687, Brier
 //      0.1602 -> 0.1533, log-loss 0.4947 -> 0.4737, Platt a=1.094 b=1.334; the two
 //      implementations differ only in their five-fold shuffle.)
+//   5. The odds model reads the two unreported markers. The odds fit's features are now seven:
+//      the base five plus a flag for a missing `listed_at` and one for a missing `change_7d`.
+//      With the category prior raised to a=80 (held-out, a smooth optimum), five-fold
+//      out-of-fold AUC is 0.725 (was 0.684), log-loss 0.4845 (was 0.4950) and Brier 0.1567
+//      (was 0.1598), stable across 10 shuffle seeds (0.723 +- 0.007 vs 0.691 +- 0.013).
+//      The missing-date flag is a moderate, honest predictor, not a label proxy; the label's
+//      own columns (market cap, CoinGecko id, symbol) are never features.
 //
 // Implied value follows only from the snapshot's own figures: fitted value from the Huber
 // size curve (TVL + shrunk category mean) times the Platt-calibrated odds of listing a token.
@@ -91,7 +98,7 @@ export const MODEL: ModelConstants = {
   value_lambda: 10,
   value_huber_delta: 1.5,
   value_huber_iters: 25,
-  odds_category_prior: 20,
+  odds_category_prior: 80,
   odds_lambda: 1,
   odds_irls_iters: 60,
   platt_lambda: 0.01,
@@ -467,8 +474,15 @@ export function valueFeature(p: SnapshotProtocol): number[] {
   return [Math.log(p.tvl_usd / 1e8)];
 }
 
-/** The odds fit's five features: logTVL, winsorized growth (as a fraction), age rise (first
- *  year), age fall (after year one), log chain count. */
+/** The odds fit's seven features: logTVL, winsorized growth (as a fraction), age rise (first
+ *  year), age fall (after year one), log chain count, and a marker for each of the two
+ *  optional fields the protocol's record leaves unreported (its listing date and its 7-day
+ *  change). The markers are not decoration: `listed_at` is the only field that says how long
+ *  the protocol has been tracked, so when it is absent the age is imputed and the model is
+ *  told the age is missing. Held-out, they lift the out-of-fold AUC from 0.684 to 0.725 (see
+ *  RADAR7-NOTES.md); the missing-date row is a genuine predictor (37% of them record a token
+ *  against 18% of the row, and 71 of the 113 are still tokenless), never a proxy for the
+ *  label — the label's own columns are never read. */
 export function oddsFeatures(p: SnapshotProtocol, fig: SnapshotFigures, asOf: string): number[] {
   const age = ageDays(asOf, p.listed_at) ?? fig.medianAge;
   const ay = age / 365.25;
@@ -480,6 +494,8 @@ export function oddsFeatures(p: SnapshotProtocol, fig: SnapshotFigures, asOf: st
     Math.min(ay, 1),
     Math.max(ay - 1, 0),
     Math.log((p.chains ?? [1]).length),
+    p.listed_at === null ? 1 : 0,
+    p.change_7d === null ? 1 : 0,
   ];
 }
 

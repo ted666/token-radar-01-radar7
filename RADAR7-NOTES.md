@@ -244,3 +244,106 @@ CLEAR verdicts.
   longer has). The sealed gate's 7 checks are unaffected.
 - Out dir (`out/`) is the built output of the final run; `out2/` was removed after the
   determinism check.
+
+## Follow-up session, 10 Dec 2026 (WIB) — the odds model's unreported-field markers
+
+Everything below is measured in this session against the sealed snapshot
+(`as_of` 2026-11-14, 758 protocols, 40 watchlist) on the checked-out tree at commit
+`7d6b2e9`. Baseline was rebuilt first and reproduced the notes exactly (8/8 gate rows, board
+186 rows, value LOO 4.4772 / five-fold 4.5038 / walk-forward 3.9113, odds AUC 0.684, Platt
+1.099/1.337).
+
+### What changed
+
+1. `lib/model.ts` → `oddsFeatures` is seven features, not five: the base five plus
+   `listed_at === null` and `change_7d === null` as 0/1 markers.
+2. `lib/model.ts` → `MODEL.odds_category_prior` 20 → 80.
+3. `dashboard/app.js` → the odds panel and the Method paragraph name the two markers, so the
+   page and the code still agree.
+4. `screenshots/*.png` → re-shot at 1440×900 against the rebuilt output.
+
+No other model code moved. The value fit, the category rule (`k=20`), the pre-token rule, the
+farm plans and the ledger are unchanged.
+
+### Odds held-out evidence (five-fold out-of-fold; the code's own seed 20261127)
+
+| Candidate | AUC | Log-loss | Brier |
+|---|---|---|---|
+| base-5 a=20 lam=1 (previous) | 0.6837 | 0.4950 | 0.1598 |
+| base-5 a=20 lam=1 + both markers | 0.7160 | 0.4859 | 0.1568 |
+| base-5 a=40 lam=1 + both markers | 0.7222 | 0.4839 | 0.1565 |
+| **base-5 a=80 lam=1 + both markers (adopted)** | **0.7246** | **0.4845** | **0.1567** |
+| base-5 a=160 lam=1 + both markers | 0.7231 | 0.4865 | 0.1573 |
+| base-5 a=80 + `listed_at` marker only | 0.7241 | 0.4848 | 0.1568 |
+
+Repeated five-fold over ten shuffle seeds (1..10), same candidates:
+
+| Candidate | Mean AUC ± sd |
+|---|---|
+| base-5 a=20 lam=1 (previous) | 0.6914 ± 0.0125 |
+| + both markers, a=20 | 0.7160 ± 0.0101 |
+| + both markers, a=40 | 0.7213 ± 0.0082 |
+| **+ both markers, a=80 (adopted)** | **0.7229 ± 0.0067** |
+| + both markers, a=160 | 0.7214 ± 0.0058 |
+
+The gain is the marker, not the prior: `listed_at`-missing alone gives 0.7241 at a=80, and the
+`change_7d`-missing marker adds 0.0005 on top of it (only 4 rows carry it). The prior move
+from 20 to 80 is worth about +0.007 and is a smooth optimum (a=40 and a=160 are both lower).
+Both changes help independently: at a=80 with no markers the AUC is 0.6948.
+
+### Why the marker is not a leak
+
+The label is `gecko_id !== null` (158/758, base rate 0.208). The markers are built from
+`listed_at` and `change_7d` — neither is derived from the token columns, and the label's own
+columns (`mcap_usd`, `gecko_id`, `symbol`) are never read as features. The crosstab:
+
+| Flag | Rows | Token rate when true | Token rate when false |
+|---|---|---|---|
+| `listed_at === null` | 113 | 0.372 | 0.180 |
+| `change_7d === null` | 4 | 0.000 | 0.210 |
+| `mcap_usd === null` (rejected as a leak) | 614 | 0.023 | 1.000 |
+
+The missing-date flag is a moderate predictor, not a proxy: 71 of the 113 rows carrying it are
+still tokenless. `mcap_usd` is near-perfectly determined by the label and was rejected for
+that reason.
+
+### Value fit — tried, nothing adopted
+
+The value model was left at logTVL-only because nothing beat it held-out (Huber-IRLS ridge,
+category prior k=20, lam=10; baseline R² 0.2177, LOO 4.4772, five-fold 4.5038, walk-forward
+3.9113):
+
+| Value candidate (k=20) | R² | LOO | 5-fold | Walk-forward |
+|---|---|---|---|---|
+| logTVL only (kept) | 0.2177 | 4.4772 | 4.5038 | 3.9113 |
+| logTVL + logTVL² | 0.2184 | 4.5280 | 4.5282 | 3.8896 |
+| logTVL + growth | 0.2191 | 4.4760 | 4.5083 | 3.9105 |
+| logTVL + age(y) | 0.2174 | 4.5296 | 4.5128 | 4.4955 |
+| logTVL + growth + age(y) | 0.2187 | 4.5273 | 4.5181 | 4.4962 |
+| logTVL + growth + age(y), lam=100 | 0.2105 | 4.5584 | 4.5624 | 3.7591 |
+| logTVL + logChains | 0.2194 | 4.5234 | 4.4997 | 4.0648 |
+| logTVL + log(1+age), lam=30 | 0.2166 | 4.5020 | 4.5140 | 3.7470 |
+
+Spearman of the raw signals with y = log(mcap/TVL): logTVL −0.379, 7-day growth −0.015,
+age(y) −0.035. Growth and age carry no usable signal for the size curve on this snapshot, and
+the age term actively hurts walk-forward (3.91 → 4.50), so the value fit stays logTVL-only.
+That is a deliberate no-trade, not an omission: the implied value still depends on TVL, 7-day
+growth and age, because the odds half of `fitted value × odds` reads all three.
+
+### Result on the board
+
+Board size, slug set and coverage are unchanged (186 rows, 40/40 watchlist). Spearman between
+the old and new implied values is 0.9590; 183 of 186 ranks moved (median shift 9, max 60).
+The top ten retains 8 members — `lofty` and `noble` enter, `b14g` and `onre` leave. CLEAR farm
+verdicts go 157 → 153, because the odds distribution shifted up at the top. Rebuild is
+deterministic (two runs byte-identical) and the sealed gate still reports 8/8.
+
+### Still not reconciled
+
+The leaders' top-10 dossier claims odds AUC ~0.84. Nothing tried here — wide interactions,
+category dummies, gradient boosting, chain flags, quadratic TVL, ensembles, or the marker
+change — comes within 0.11 of that with honest out-of-fold validation on this snapshot. The
+0.725 above is the strongest honest figure this session produced.
+
+This section supersedes the "base-5 features, category prior a=20" and "AUC 0.684" lines in
+section 4 above and the "What did not beat" list, for the current tree.

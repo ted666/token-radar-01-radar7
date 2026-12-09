@@ -22,15 +22,26 @@ odds of listing a token. Every figure follows from the sealed DeFiLlama snapshot
 3. **The category prior is k=20, not k=80.** Categories genuinely differ in mcap/TVL (the
    shrunk means span 0.82 log points at k=20 vs 0.22 at k=80). The fitted ranking
    differentiates more: Spearman with TVL 0.96 vs 1.00 at k=80.
-4. **The odds are Platt-calibrated.** The raw logistic underprices the top decile
-   (predicted 0.26 vs actual 0.45 out-of-fold); the two-parameter Platt map fitted on the
-   out-of-fold predictions brings it to 0.42 vs 0.45, Brier 0.1598 → 0.1524, log-loss
-   0.4950 → 0.4741. AUC is unchanged at 0.684: Platt prices, it does not re-rank.
+4. **The odds are Platt-calibrated, and now read the record's unreported markers.** The raw
+   logistic underprices the top decile (predicted 0.25 vs actual 0.53 out-of-fold); the
+   two-parameter Platt map fitted on the out-of-fold predictions brings it to 0.48 vs 0.53,
+   Brier 0.1567 → 0.1447, log-loss 0.4845 → 0.4553. Platt is monotone: it prices, it does
+   not re-rank, so AUC is the same before and after calibration.
+5. **The odds fit gained the two unreported-field markers.** The odds features are now seven:
+   the base five plus a flag for a missing `listed_at` and one for a missing `change_7d`
+   (category prior raised to a=80). This is the first change that beats the base-5 odds fit
+   *before* calibration: out-of-fold AUC 0.684 → **0.725** (five-fold, seed 20261127) and
+   0.691 ± 0.013 → **0.723 ± 0.007** averaged over ten shuffle seeds. The missing-date flag
+   is a genuine predictor (37% of such rows record a token against 18% of the rest, and 71 of
+   the 113 are still tokenless), not a proxy for the label — the label's own columns (market
+   cap, CoinGecko id, symbol) are never features.
 
-What did *not* beat the radar-6 odds model (all out-of-fold AUC, five-fold seed 20261127):
-wide interactions 0.681, category dummies 0.685, gradient boosting 0.613–0.629, best single
-feature 0.649. The leaders' claimed 0.84 is not reproducible from this snapshot with honest
-held-out validation, by any method tried. See `RADAR7-NOTES.md` for the full evidence table.
+What did *not* beat the base-5 odds fit (all out-of-fold AUC, five-fold seed 20261127): wide
+interactions 0.681, category dummies 0.685, gradient boosting 0.613–0.629, best single
+feature 0.649, Ethereum/Solana/Base flags 0.678–0.685, logTVL² 0.681, logTVL×growth 0.682,
+an unrestricted single age term 0.682, a rank-average ensemble with the base-5 fit 0.691. The
+leaders' claimed 0.84 is still not reproducible from this snapshot with honest held-out
+validation, by any method tried. See `RADAR7-NOTES.md` for the full evidence tables.
 
 ## Model
 
@@ -39,9 +50,9 @@ held-out validation, by any method tried. See `RADAR7-NOTES.md` for the full evi
   ridge on logTVL alone (lambda 10, delta 1.5). Fitted value = exp(category effect +
   intercept + slope × logTVL) × TVL. Full fit: intercept −0.2785, slope −0.4116.
 - **Odds.** P(the protocol lists a token on CoinGecko): two-stage ridge logistic on logTVL,
-  winsorized 7-day growth, age rise, age fall, log chain count (category prior a=20,
-  lambda 1), then Platt calibration (a=1.099, b=1.337). Out-of-fold AUC 0.684. An
-  independent Python prototype agrees within fold noise (AUC 0.687, Platt a=1.094, b=1.334).
+  winsorized 7-day growth, age rise, age fall, log chain count, and a marker for each of the
+  two fields the record leaves unreported (listing date, 7-day change) (category prior a=80,
+  lambda 1), then Platt calibration. Out-of-fold AUC 0.725, log-loss 0.4845, Brier 0.1567.
 - **Implied value.** Fitted value × calibrated odds, rounded to the dollar. The detail view
   recomputes it from the row's own figures.
 - **Farm plans.** Ten actions plus a costed verdict per row: 12 on-chain actions at the main

@@ -136,9 +136,9 @@
   ]);
   $('odds-model').innerHTML = dl([
     ['Label', 'records a token on CoinGecko: ' + V.odds.positives + ' of ' + V.odds.n + ' (base rate ' + pct(V.odds.base_rate) + ')'],
-    ['Model', 'two-stage ridge logistic on logTVL, growth, age rise, age fall, log chains; category prior a=' + R.model.odds_category_prior + ', lambda ' + R.model.odds_lambda],
+    ['Model', 'two-stage ridge logistic on logTVL, growth, age rise, age fall, log chains, and a marker for each of the two fields the record leaves unreported (listing date, 7-day change); category prior a=' + R.model.odds_category_prior + ', lambda ' + R.model.odds_lambda],
     ['Intercept', num(V.odds.intercept)],
-    ['Coefficients (logTVL, growth, rise, fall, logChains)', V.odds.coefficients.map(function (c) { return num(c); }).join(', ')],
+    ['Coefficients (logTVL, growth, rise, fall, logChains, noDate, no7d)', V.odds.coefficients.map(function (c) { return num(c); }).join(', ')],
     ['Out-of-fold AUC', num(V.odds.auc, 3) + ' (five-fold, seed 20261127)'],
     ['Log-loss raw → calibrated', num(V.odds.log_loss_raw) + ' → ' + num(V.odds.log_loss_calibrated)],
     ['Brier raw → calibrated', num(V.odds.brier_raw) + ' → ' + num(V.odds.brier_calibrated)],
@@ -169,7 +169,8 @@
     'stage 2 is a Huber-IRLS ridge on logTVL alone (lambda ' + R.model.value_lambda + '), which downweights the heavy-tailed ' +
     'log-ratios instead of letting a few outliers set the slope. Fitted value = exp(category effect + intercept + slope × logTVL) × TVL.</p>' +
     '<p><b>Odds.</b> P(the protocol lists a token on CoinGecko), from a two-stage ridge logistic: shrunk category listing rates ' +
-    '(prior a=' + R.model.odds_category_prior + '), then five snapshot features. The raw odds underprice the top decile, so a ' +
+    '(prior a=' + R.model.odds_category_prior + '), then seven snapshot features: logTVL, 7-day growth, age rise and fall, chain count, ' +
+    'and a marker for each of the two fields the record leaves unreported. The raw odds underprice the top decile, so a ' +
     'two-parameter Platt map, fitted on the out-of-fold predictions, recalibrates them. Platt is monotone: it prices, it does not re-rank.</p>' +
     '<p><b>Implied value.</b> Fitted value × calibrated odds, rounded to the dollar. The detail view recomputes it from the row&rsquo;s ' +
     'own figures and says whether it matches.</p>' +
