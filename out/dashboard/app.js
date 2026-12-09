@@ -73,18 +73,22 @@
       if (typeof av === 'string') return av.localeCompare(bv) * state.dir;
       return (av - bv) * state.dir;
     });
+    var maxImplied = 0;
+    list.forEach(function (r) { if (r.implied_value_usd > maxImplied) maxImplied = r.implied_value_usd; });
     tbody.innerHTML = list.map(function (r) {
-      var wlMark = r.watchlist ? ' <span class="watch">watch</span>' : '';
+      var wlMark = r.watchlist ? '<span class="watch">watch</span>' : '';
+      var w = maxImplied > 0 ? Math.max(2, Math.round((r.implied_value_usd / maxImplied) * 100)) : 0;
       return '<tr data-slug="' + esc(r.slug) + '">' +
-        '<td class="num">' + r.rank + '</td>' +
-        '<td><b>' + esc(r.name) + '</b>' + wlMark + '<br><span style="color:#5c5c5c;font-size:12px">' + esc(r.slug) + '</span></td>' +
+        '<td class="num"><span class="rank">' + r.rank + '</span></td>' +
+        '<td class="proto"><b>' + esc(r.name) + '</b>' + wlMark + '<span class="sub">' + esc(r.slug) + '</span></td>' +
         '<td>' + esc(r.category || '—') + '</td>' +
         '<td class="num">' + money(r.tvl_usd) + '</td>' +
         '<td class="num">' + change(r.change_7d) + '</td>' +
         '<td class="num">' + days(r.age_days) + '</td>' +
         '<td class="num">' + money(r.fitted_value_usd) + '</td>' +
         '<td class="num" title="raw ' + pct(r.odds_raw) + '">' + pct(r.odds) + '</td>' +
-        '<td class="num"><b>' + money(r.implied_value_usd) + '</b></td></tr>';
+        '<td class="num"><b>' + money(r.implied_value_usd) + '</b>' +
+        '<span class="bar" title="implied value relative to the top row"><i style="width:' + w + '%"></i></span></td></tr>';
     }).join('');
     $('count').textContent = list.length + ' of ' + rows.length + ' rows';
     document.querySelectorAll('#board th[data-sort]').forEach(function (th) {
@@ -108,7 +112,7 @@
 
   // ---- live table ----
   $('live').querySelector('tbody').innerHTML = live.map(function (r) {
-    return '<tr><td><b>' + esc(r.name) + '</b><br><span style="color:#5c5c5c;font-size:12px">' + esc(r.slug) + '</span></td>' +
+    return '<tr><td class="proto"><b>' + esc(r.name) + '</b><span class="sub">' + esc(r.slug) + '</span></td>' +
       '<td>' + esc(r.category || '—') + '</td>' +
       '<td class="num">' + money(r.tvl_usd) + '</td>' +
       '<td class="num">' + (r.mcap_usd === null ? '—' : money(r.mcap_usd)) + '</td>' +
@@ -138,7 +142,7 @@
     ['Label', 'records a token on CoinGecko: ' + V.odds.positives + ' of ' + V.odds.n + ' (base rate ' + pct(V.odds.base_rate) + ')'],
     ['Model', 'two-stage ridge logistic on logTVL, growth, age rise, age fall, log chains, and a marker for each of the two fields the record leaves unreported (listing date, 7-day change); category prior a=' + R.model.odds_category_prior + ', lambda ' + R.model.odds_lambda],
     ['Intercept', num(V.odds.intercept)],
-    ['Coefficients (logTVL, growth, rise, fall, logChains, noDate, no7d)', V.odds.coefficients.map(function (c) { return num(c); }).join(', ')],
+    ['Coefficients (logTVL, growth, rise, fall, logChains, noDate, no7d, releaseSuffix, nameWords)', V.odds.coefficients.map(function (c) { return num(c); }).join(', ')],
     ['Out-of-fold AUC', num(V.odds.auc, 3) + ' (five-fold, seed 20261127)'],
     ['Log-loss raw → calibrated', num(V.odds.log_loss_raw) + ' → ' + num(V.odds.log_loss_calibrated)],
     ['Brier raw → calibrated', num(V.odds.brier_raw) + ' → ' + num(V.odds.brier_calibrated)],
@@ -147,6 +151,22 @@
     ['Board odds range', pct(V.board_odds_min) + ' to ' + pct(V.board_odds_max)],
     ['Board expected range', money(V.board_expected_min) + ' to ' + money(V.board_expected_max)],
   ]);
+  var maxRate = Math.max.apply(null, V.odds.deciles.map(function (d) { return Math.max(d.pred_calibrated, d.actual); }));
+  $('decile-chart').innerHTML =
+    '<div class="chart-legend"><span><i class="swatch swatch-pred"></i>predicted (calibrated)</span>' +
+    '<span><i class="swatch swatch-act"></i>actual rate</span>' +
+    '<span>deciles are equal-size groups of the 758 protocols, sorted by calibrated odds</span></div>' +
+    V.odds.deciles.map(function (d) {
+      var w1 = maxRate > 0 ? Math.round((d.pred_calibrated / maxRate) * 100) : 0;
+      var w2 = maxRate > 0 ? Math.round((d.actual / maxRate) * 100) : 0;
+      return '<div class="chart-row">' +
+        '<div class="lbl">D' + d.decile + '</div>' +
+        '<div class="chart-bars">' +
+        '<div class="track" title="predicted ' + pct(d.pred_calibrated) + '"><i style="width:' + w1 + '%;background:linear-gradient(90deg,var(--accent),var(--accent-deep))"></i></div>' +
+        '<div class="track" title="actual ' + pct(d.actual) + '"><i style="width:' + w2 + '%;background:linear-gradient(90deg,var(--accent-2),#4a2fc0)"></i></div>' +
+        '</div>' +
+        '<div class="val">' + pct(d.pred_calibrated) + ' / ' + pct(d.actual) + '</div></div>';
+    }).join('');
   $('deciles').querySelector('tbody').innerHTML = V.odds.deciles.map(function (d) {
     return '<tr><td class="num">' + d.decile + '</td><td class="num">' + d.n + '</td>' +
       '<td class="num">' + pct(d.pred_raw) + '</td><td class="num">' + pct(d.pred_calibrated) + '</td>' +
@@ -167,10 +187,11 @@
     '<p><b>Value.</b> The reference set is the ' + V.value.reference_n + ' protocols whose token trades with a market cap. ' +
     'For each, y = log(market cap / TVL). Stage 1 takes shrunk category means (prior k=' + R.model.value_category_prior + '); ' +
     'stage 2 is a Huber-IRLS ridge on logTVL alone (lambda ' + R.model.value_lambda + '), which downweights the heavy-tailed ' +
-    'log-ratios instead of letting a few outliers set the slope. Growth and age were tested here and rejected on held-out evidence: adding age worsened walk-forward MSE from 3.9113 to 4.4955, and growth did not help size. Both enter the model through the odds stage instead, as two of its seven features. Fitted value = exp(category effect + intercept + slope × logTVL) × TVL.</p>' +
+    'log-ratios instead of letting a few outliers set the slope. Growth and age were tested here and rejected on held-out evidence: adding age worsened walk-forward MSE from 3.9113 to 4.4955, and growth did not help size. Both enter the model through the odds stage instead, as two of its nine features. Fitted value = exp(category effect + intercept + slope × logTVL) × TVL.</p>' +
     '<p><b>Odds.</b> P(the protocol lists a token on CoinGecko), from a two-stage ridge logistic: shrunk category listing rates ' +
-    '(prior a=' + R.model.odds_category_prior + '), then seven snapshot features: logTVL, 7-day growth, age rise and fall, chain count, ' +
-    'and a marker for each of the two fields the record leaves unreported. The raw odds underprice the top decile, so a ' +
+    '(prior a=' + R.model.odds_category_prior + '), then nine snapshot features: logTVL, 7-day growth, age rise and fall, chain count, ' +
+    'a marker for each of the two fields the record leaves unreported, and two markers of the name&rsquo;s form: a release '+ 'suffix (the same generic rule the board&rsquo;s exclusion uses) and the name&rsquo;s word count, which separates a protocol '
+    + 'from the sub-pools named after it. The raw odds underprice the top decile, so a ' +
     'two-parameter Platt map, fitted on the out-of-fold predictions, recalibrates them. Platt is monotone: it prices, it does not re-rank.</p>' +
     '<p><b>Implied value.</b> Fitted value × calibrated odds, rounded to the dollar. The detail view recomputes it from the row&rsquo;s ' +
     'own figures and says whether it matches.</p>' +

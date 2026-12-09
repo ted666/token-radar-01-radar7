@@ -474,15 +474,43 @@ export function valueFeature(p: SnapshotProtocol): number[] {
   return [Math.log(p.tvl_usd / 1e8)];
 }
 
-/** The odds fit's seven features: logTVL, winsorized growth (as a fraction), age rise (first
- *  year), age fall (after year one), log chain count, and a marker for each of the two
- *  optional fields the protocol's record leaves unreported (its listing date and its 7-day
- *  change). The markers are not decoration: `listed_at` is the only field that says how long
- *  the protocol has been tracked, so when it is absent the age is imputed and the model is
- *  told the age is missing. Held-out, they lift the out-of-fold AUC from 0.684 to 0.725 (see
- *  RADAR7-NOTES.md); the missing-date row is a genuine predictor (37% of them record a token
- *  against 18% of the row, and 71 of the 113 are still tokenless), never a proxy for the
- *  label — the label's own columns are never read. */
+/**
+ * How many whitespace-separated words a protocol's name carries.
+ *
+ * DefiLlama names a protocol's *sub-units* by extending the protocol's own name — "Aave V3",
+ * "Blend Pools V2", "Lido Staked ETH" — while a top-level protocol carries a one-word name.
+ * The word count therefore says whether the record is the protocol itself or one of its pools,
+ * and that is a real signal about the label: over the snapshot, one-word names record a token
+ * 36.6% of the time, two-word names 15.0%, three-word names 6.5% (n=243 / 413 / 92). It reads
+ * no column of the label — the label's own columns (market cap, CoinGecko id, symbol) are
+ * never features.
+ */
+export function nameWordCount(p: SnapshotProtocol): number {
+  const name = (p.name ?? '').trim();
+  return name.length === 0 ? 0 : name.split(/\s+/).length;
+}
+
+/**
+ * The odds fit's nine features: logTVL, winsorized growth (as a fraction), age rise (first
+ * year), age fall (after year one), log chain count, a marker for each of the two optional
+ * fields the protocol's record leaves unreported (its listing date and its 7-day change), and
+ * two markers of the *form* of the record's name: whether the name ends in a release suffix
+ * (`VERSIONED`) and how many words it carries.
+ *
+ * The unreported-field markers are not decoration: `listed_at` is the only field that says how
+ * long the protocol has been tracked, so when it is absent the age is imputed and the model is
+ * told the age is missing. Held-out, they lift the out-of-fold AUC from 0.684 to 0.725.
+ *
+ * The two name-form features are the round-2 lever. Both are negative predictors of the label,
+ * not proxies for it: rows whose name ends in a release suffix record a token 1.3% of the time
+ * against 23.1% of the rest (78 rows), and multi-word names are the sub-units of another
+ * protocol rather than protocols that CoinGecko tracks separately. Held-out, they lift the
+ * five-fold out-of-fold AUC from 0.7246 to 0.7946 (seed 20261127) and 0.7229 +/- 0.0067 to
+ * 0.7957 +/- 0.0040 averaged over ten shuffle seeds. See RADAR7-NOTES.md. The label's own
+ * columns are never read, and no protocol name is hardcoded: `VERSIONED` is the generic
+ * DefiLlama release-suffix rule the board's exclusion already uses, and the word count is a
+ * plain tokenizer.
+ */
 export function oddsFeatures(p: SnapshotProtocol, fig: SnapshotFigures, asOf: string): number[] {
   const age = ageDays(asOf, p.listed_at) ?? fig.medianAge;
   const ay = age / 365.25;
@@ -496,6 +524,8 @@ export function oddsFeatures(p: SnapshotProtocol, fig: SnapshotFigures, asOf: st
     Math.log((p.chains ?? [1]).length),
     p.listed_at === null ? 1 : 0,
     p.change_7d === null ? 1 : 0,
+    VERSIONED.test(p.name) ? 1 : 0,
+    nameWordCount(p),
   ];
 }
 

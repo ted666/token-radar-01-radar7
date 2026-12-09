@@ -347,3 +347,124 @@ change — comes within 0.11 of that with honest out-of-fold validation on this 
 
 This section supersedes the "base-5 features, category prior a=20" and "AUC 0.684" lines in
 section 4 above and the "What did not beat" list, for the current tree.
+
+---
+
+## 8. Round 2 (2026-12-10) — the name-form lever
+
+Baseline first, on branch `nemo/odds-lever` @ `e3c4767`: two runs byte-identical, sealed gate 8/8,
+board 186 (40 watchlist + 146 early), dossier 660118 B, board.json 411757 B, value LOO 4.4772 /
+five-fold 4.5038 / walk-forward 3.9113 / R² 0.218, odds AUC 0.725, Platt 1.840 / 1.756, CLEAR
+153/186, ledger 758 = 186 + 416 + 124 + 11 + 0 + 0 + 21 + 0. Every figure below is measured
+against that reproduced baseline, not copied from this file.
+
+### The adopted lever
+
+Two features of the *form of the record's name*, added to the seven odds features (nine total):
+a 0/1 flag for a name ending in a release suffix (`VERSIONED`, the same generic DefiLlama rule the
+board's exclusion already uses) and the name's whitespace-separated word count.
+
+Five-fold out-of-fold, seed 20261127, all 758 protocols:
+
+| Candidate | k | AUC | Log-loss | Brier |
+|---|---|---|---|---|
+| base-7 a=80 lam=1 (baseline) | 7 | 0.7246 | 0.4845 | 0.1567 |
+| + release-suffix flag | 8 | 0.7604 | 0.4671 | 0.1522 |
+| + name word count | 8 | 0.7742 | 0.4567 | 0.1478 |
+| **+ both (adopted)** | **9** | **0.7946** | **0.4459** | **0.1454** |
+| + both + log name length | 10 | 0.7910 | 0.4475 | 0.1458 |
+| + word-count dummies (2w, 3w) | 10 | 0.7945 | 0.4455 | 0.1451 |
+| + word count + a ≥3-word marker | 10 | 0.7926 | 0.4464 | 0.1454 |
+
+Repeated five-fold over ten shuffle seeds (1..10), same candidates:
+
+| Candidate | Mean AUC ± sd |
+|---|---|
+| base-7 a=80 lam=1 (baseline) | 0.7229 ± 0.0067 |
+| + release-suffix flag | 0.7595 ± 0.0053 |
+| + name word count | 0.7750 ± 0.0044 |
+| **+ both (adopted)** | **0.7957 ± 0.0040** |
+| + both + log name length | 0.7938 ± 0.0040 |
+
+The gain is ~0.073 AUC (about eleven standard deviations of the baseline's own seed spread), and
+it is not a single-seed artifact. The simplest form wins: the linear word count beats the dummy
+encoding (0.7957 vs 0.7953) and adding the name length on top loses 0.002.
+
+### Why it is not a leak
+
+The label is `gecko_id !== null` (158/758, base rate 0.208). Both features read the record's
+`name`; the label's own columns (`mcap_usd`, `gecko_id`, `symbol`) are never features, and
+`isPreToken` (which *is* a label proxy: 0.000 vs 0.380 token rate) was rejected for that reason.
+
+| Name form | Rows | Token rate |
+|---|---|---|
+| one word | 243 | 0.366 |
+| two words | 413 | 0.150 |
+| three words | 92 | 0.065 |
+| four words | 10 | 0.100 |
+| ends in a release suffix | 78 | 0.013 |
+| does not end in a release suffix | 680 | 0.231 |
+
+The mechanism: DefiLlama names a protocol's sub-units by extending the protocol's own name
+(`aave-v3`, `balancer-v3`, `blend-pools-v2`, `compound-v3`, `dydx-v3`), and a CoinGecko id is
+assigned to the top-level protocol, not to each of its pools. The two features therefore say
+"this row is a sub-unit", which is a genuine property of the record — the mirror image of round
+1's marker, which said "this field is unreported". 1.3% is a strong relation but not a
+deterministic one, and the rows are not hand-picked: no protocol name appears in the code.
+
+### New dead ends measured this round (all five-fold OOF AUC, seed 20261127)
+
+| Candidate | AUC | Verdict |
+|---|---|---|
+| age re-knotted to 3 pieces (0.5y / 2y) | 0.7235 | dropped |
+| age re-knotted to 4 pieces (0.5y / 1y / 2y) | 0.7240 | dropped |
+| age as one log(1+age) term | 0.7250 | dropped |
+| age rise/fall + squared age | 0.7181 | dropped |
+| growth split into up/down legs | 0.7242 | dropped |
+| growth as an ECDF of `change_7d` | 0.7241 | dropped |
+| growth ECDF + linear growth | 0.7236 | dropped |
+| chain-count tier dummies (1/2/3/4+) | 0.7184 | dropped |
+| chain count + single-chain and ≥3 markers | 0.7216 | dropped |
+| multi-chain marker only | 0.7242 | dropped |
+| category-null marker | 0.7246 | dropped (no `category`-null rows exist in the snapshot) |
+| age features zeroed instead of median-imputed | 0.7254 | inside noise |
+| `age-missing` marker × logTVL | 0.7224 | dropped |
+| logTVL minus the row's category mean | 0.7236 | dropped |
+| two logTVL step indicators | 0.7173 | dropped |
+| parent-child child flag (name-prefix rule) | 0.7307 | kept only as evidence; word count dominates it |
+| parent-family count | 0.7307 | dropped |
+| name has any digit | 0.7519 | dominated by the two adopted features |
+| log name length alone | 0.7593 | dominated |
+| base-7 with lam 0.1 / 0.3 / 3 | 0.7185 / 0.7207 / 0.7268 | lam=1 stays |
+
+### Value fit — one new candidate tried, rejected
+
+The value side was left alone: the round-1 table (12 variants) stands and no new value feature was
+adopted. One new candidate was measured — an empirical-Bayes shrunk per-category *slope* on top of
+the shrunk category means (κ = 3 / 10 / 30 / 100 rows of shrinkage). It raises the in-sample R²
+sharply (0.219 → 0.398 at κ=3) but worsens every held-out metric (LOO 4.49 → 4.80, five-fold
+4.53 → 4.85, walk-forward 4.11 → 4.46), and even at κ=100 it is still worse than the
+no-per-category-slope arm. That is an in-sample-only gain, so it was dropped. Caveat: the test
+harness replicates the two-stage structure but fits stage 2 by plain least squares rather than the
+model's Huber-IRLS ridge, so its absolute numbers are not the model's own; the comparison between
+its arms is like-for-like.
+
+### Result on the board
+
+Board size, slug set, pre-token rule and coverage are unchanged (186 rows, 40/40 watchlist, ledger
+758 = 186 + 416 + 124 + 11 + 0 + 0 + 21 + 0). The odds distribution moves, so the ranking does:
+farm CLEAR verdicts 153 → 156, top implied value $8,542,993 → $11,701,316, bottom $56,897 → $60,874.
+`board.json` 411757 → 411751 B; dossier 660118 → 778948 B (the re-shot dashboard screenshots).
+Value numbers are untouched (R² 0.218, LOO 4.4772, five-fold 4.5038, walk-forward 3.9113,
+Spearman fitted-vs-TVL 0.9481); expected-vs-TVL 0.6297 → 0.5704. The rebuild is deterministic
+(two runs byte-identical) and the sealed gate reports 8/8, including `dossier_matches`
+byte-identical to a fresh `buildDossier`.
+
+### Still not reconciled
+
+The leaders' top-10 dossier claims odds AUC ~0.84. With the name-form lever the honest held-out
+figure is 0.795 — the gap narrows from 0.11 to about 0.05, but it is still not reproduced. Every
+method tried across both rounds (wide interactions, category dummies, gradient boosting, chain
+flags, quadratic TVL, ensembles, age/growth re-knotting, name-form features) lands at or below
+0.795.
+
