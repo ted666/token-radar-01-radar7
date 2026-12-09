@@ -1,0 +1,233 @@
+// Token Radar dashboard: renders window.RADAR with no fetch and no network.
+// The board's farm plans and figures come from data.js, which main.ts writes from the same
+// board as board.json, so the page and the board cannot disagree.
+(function () {
+  'use strict';
+  var R = window.RADAR;
+  var rows = R.rows;
+  var live = R.live;
+  var V = R.validation;
+  var L = R.ledger;
+  var I = R.integrity;
+
+  function $(id) { return document.getElementById(id); }
+  function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
+  function pct(x, d) { return (x * 100).toFixed(d === undefined ? 1 : d) + '%'; }
+  function num(n, d) { return n.toFixed(d === undefined ? 4 : d); }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function days(n) { return n === null || n === undefined ? '—' : n + 'd'; }
+  function change(p) { return p === null || p === undefined ? '—' : (p > 0 ? '+' : '') + p.toFixed(1) + '%'; }
+
+  // ---- header + integrity strip ----
+  $('meta').textContent = 'Snapshot ' + R.as_of + ' · ' + R.source + ' · floor ' + money(R.floor_usd) +
+    ' · model ' + R.model_version + ' · ' + R.board_size + ' rows (' + R.watchlist_size + ' watchlist + ' +
+    R.early_size + ' early) · live view ' + R.live_size + ' tokens';
+  $('integrity').innerHTML =
+    '<span><b>Coverage</b> ' + R.watchlist_size + '/' + R.watchlist_size + ' watchlist</span>' +
+    '<span><b>Rows</b> ' + R.board_size + '</span>' +
+    '<span><b>Farm steps</b> 11 per row</span>' +
+    '<span><b>Farm verdicts</b> ' + V.farm_clear + ' of ' + V.farm_total + ' CLEAR</span>' +
+    '<span><b>board.json</b> <code>' + esc(I.board_sha256.slice(0, 16)) + '…</code> (' + I.board_bytes.toLocaleString('en-US') + ' bytes)</span>' +
+    '<span><b>Ledger</b> ' + L.total + ' protocols accounted for</span>';
+
+  // ---- tabs ----
+  var tabs = document.querySelectorAll('#tabs button');
+  function showTab(name) {
+    tabs.forEach(function (b) { b.classList.toggle('active', b.dataset.tab === name); });
+    $('view-board').hidden = name !== 'board';
+    $('view-live').hidden = name !== 'live';
+    $('view-model').hidden = name !== 'model';
+    $('controls').style.display = name === 'board' ? '' : 'none';
+  }
+  tabs.forEach(function (b) { b.addEventListener('click', function () { showTab(b.dataset.tab); }); });
+
+  // ---- category filter ----
+  var cats = [];
+  rows.forEach(function (r) { if (r.category && cats.indexOf(r.category) < 0) cats.push(r.category); });
+  cats.sort();
+  var sel = $('category');
+  cats.forEach(function (c) {
+    var o = document.createElement('option');
+    o.value = c; o.textContent = c;
+    sel.appendChild(o);
+  });
+
+  // ---- board table ----
+  var state = { sort: 'rank', dir: 1, q: '', cat: '' };
+  var tbody = document.querySelector('#board tbody');
+  function filtered() {
+    var q = state.q.trim().toLowerCase();
+    return rows.filter(function (r) {
+      if (state.cat && r.category !== state.cat) return false;
+      if (q && r.slug.toLowerCase().indexOf(q) < 0 && r.name.toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+  function renderBoard() {
+    var list = filtered().slice();
+    var key = state.sort;
+    list.sort(function (a, b) {
+      var av = a[key]; var bv = b[key];
+      if (av === null || av === undefined) return 1;
+      if (bv === null || bv === undefined) return -1;
+      if (typeof av === 'string') return av.localeCompare(bv) * state.dir;
+      return (av - bv) * state.dir;
+    });
+    tbody.innerHTML = list.map(function (r) {
+      var wlMark = r.watchlist ? ' <span class="watch">watch</span>' : '';
+      return '<tr data-slug="' + esc(r.slug) + '">' +
+        '<td class="num">' + r.rank + '</td>' +
+        '<td><b>' + esc(r.name) + '</b>' + wlMark + '<br><span style="color:#5c5c5c;font-size:12px">' + esc(r.slug) + '</span></td>' +
+        '<td>' + esc(r.category || '—') + '</td>' +
+        '<td class="num">' + money(r.tvl_usd) + '</td>' +
+        '<td class="num">' + change(r.change_7d) + '</td>' +
+        '<td class="num">' + days(r.age_days) + '</td>' +
+        '<td class="num">' + money(r.fitted_value_usd) + '</td>' +
+        '<td class="num" title="raw ' + pct(r.odds_raw) + '">' + pct(r.odds) + '</td>' +
+        '<td class="num"><b>' + money(r.implied_value_usd) + '</b></td></tr>';
+    }).join('');
+    $('count').textContent = list.length + ' of ' + rows.length + ' rows';
+    document.querySelectorAll('#board th[data-sort]').forEach(function (th) {
+      th.classList.toggle('sorted', th.dataset.sort === state.sort);
+      th.classList.toggle('desc', th.dataset.sort === state.sort && state.dir === -1);
+    });
+  }
+  document.querySelectorAll('#board th[data-sort]').forEach(function (th) {
+    th.addEventListener('click', function () {
+      if (state.sort === th.dataset.sort) state.dir = -state.dir;
+      else { state.sort = th.dataset.sort; state.dir = 1; }
+      renderBoard();
+    });
+  });
+  $('search').addEventListener('input', function (e) { state.q = e.target.value; renderBoard(); });
+  sel.addEventListener('change', function (e) { state.cat = e.target.value; renderBoard(); });
+  tbody.addEventListener('click', function (e) {
+    var tr = e.target.closest('tr');
+    if (tr) openDetail(tr.dataset.slug);
+  });
+
+  // ---- live table ----
+  $('live').querySelector('tbody').innerHTML = live.map(function (r) {
+    return '<tr><td><b>' + esc(r.name) + '</b><br><span style="color:#5c5c5c;font-size:12px">' + esc(r.slug) + '</span></td>' +
+      '<td>' + esc(r.category || '—') + '</td>' +
+      '<td class="num">' + money(r.tvl_usd) + '</td>' +
+      '<td class="num">' + (r.mcap_usd === null ? '—' : money(r.mcap_usd)) + '</td>' +
+      '<td class="num">' + change(r.change_7d) + '</td></tr>';
+  }).join('');
+
+  // ---- model panel ----
+  function dl(pairs) {
+    return '<dl>' + pairs.map(function (p) {
+      return '<dt>' + esc(p[0]) + '</dt><dd>' + p[1] + '</dd>';
+    }).join('') + '</dl>';
+  }
+  $('value-model').innerHTML = dl([
+    ['Reference set', V.value.reference_n + ' protocols with a market cap above zero'],
+    ['Model', 'Huber-IRLS ridge on log(mcap / TVL), logTVL only, lambda ' + R.model.value_lambda + ', delta ' + R.model.value_huber_delta],
+    ['Category prior k', String(R.model.value_category_prior) + ' — shrunk category means span ' + num(V.value.category_effect_min) + ' to ' + num(V.value.category_effect_max) + ' log points'],
+    ['Intercept / slope', num(V.value.intercept) + ' / ' + num(V.value.slope)],
+    ['In-sample R²', num(V.value.r_squared, 3)],
+    ['Leave-one-out MSE', num(V.value.loo_mse) + ' (RMSE ' + Math.sqrt(V.value.loo_mse).toFixed(2) + ')'],
+    ['Five-fold MSE', num(V.value.five_fold_mse)],
+    ['Walk-forward MSE', num(V.value.walk_forward_mse)],
+    ['TVL-only LOO MSE', num(V.value.tvl_only_loo_mse) + ' — lift ' + V.value.lift_vs_tvl_only.toFixed(2) + 'x'],
+    ['Spearman fitted vs TVL', num(V.value.spearman_fitted_tvl)],
+    ['Spearman expected vs TVL', num(V.spearman_expected_tvl)],
+  ]);
+  $('odds-model').innerHTML = dl([
+    ['Label', 'records a token on CoinGecko: ' + V.odds.positives + ' of ' + V.odds.n + ' (base rate ' + pct(V.odds.base_rate) + ')'],
+    ['Model', 'two-stage ridge logistic on logTVL, growth, age rise, age fall, log chains; category prior a=' + R.model.odds_category_prior + ', lambda ' + R.model.odds_lambda],
+    ['Intercept', num(V.odds.intercept)],
+    ['Coefficients (logTVL, growth, rise, fall, logChains)', V.odds.coefficients.map(function (c) { return num(c); }).join(', ')],
+    ['Out-of-fold AUC', num(V.odds.auc, 3) + ' (five-fold, seed 20261127)'],
+    ['Log-loss raw → calibrated', num(V.odds.log_loss_raw) + ' → ' + num(V.odds.log_loss_calibrated)],
+    ['Brier raw → calibrated', num(V.odds.brier_raw) + ' → ' + num(V.odds.brier_calibrated)],
+    ['Platt calibration', 'a = ' + num(V.odds.platt_a, 3) + ', b = ' + num(V.odds.platt_b, 3) + ' — fitted on the out-of-fold predictions'],
+    ['Top decile', 'predicted ' + pct(V.odds.deciles[9].pred_raw) + ' raw, ' + pct(V.odds.deciles[9].pred_calibrated) + ' calibrated, actual ' + pct(V.odds.deciles[9].actual)],
+    ['Board odds range', pct(V.board_odds_min) + ' to ' + pct(V.board_odds_max)],
+    ['Board expected range', money(V.board_expected_min) + ' to ' + money(V.board_expected_max)],
+  ]);
+  $('deciles').querySelector('tbody').innerHTML = V.odds.deciles.map(function (d) {
+    return '<tr><td class="num">' + d.decile + '</td><td class="num">' + d.n + '</td>' +
+      '<td class="num">' + pct(d.pred_raw) + '</td><td class="num">' + pct(d.pred_calibrated) + '</td>' +
+      '<td class="num">' + pct(d.actual) + '</td></tr>';
+  }).join('');
+  $('ledger').innerHTML = '<table><tbody>' + [
+    ['Board rows', L.board + ' (' + L.watchlist + ' watchlist + ' + L.early + ' early)'],
+    ['Records a token (mcap, CoinGecko or symbol)', L.has_token],
+    ['Excluded category (CEX / bridge / liquid staking)', L.excluded_category],
+    ['Versioned name', L.versioned],
+    ['Wrapped / staked word', L.wrapped_or_staked],
+    ['Exchange-name prefix', L.exchange_prefix],
+    ['Rankable but above the floor, not watchlist', L.rankable_above_floor],
+    ['Rankable but below the floor, off the board', L.rankable_below_floor],
+    ['Total', '<b>' + L.total + '</b>'],
+  ].map(function (p) { return '<tr><td>' + esc(p[0]) + '</td><td class="num">' + p[1] + '</td></tr>'; }).join('') + '</tbody></table>';
+  $('method').innerHTML =
+    '<p><b>Value.</b> The reference set is the ' + V.value.reference_n + ' protocols whose token trades with a market cap. ' +
+    'For each, y = log(market cap / TVL). Stage 1 takes shrunk category means (prior k=' + R.model.value_category_prior + '); ' +
+    'stage 2 is a Huber-IRLS ridge on logTVL alone (lambda ' + R.model.value_lambda + '), which downweights the heavy-tailed ' +
+    'log-ratios instead of letting a few outliers set the slope. Fitted value = exp(category effect + intercept + slope × logTVL) × TVL.</p>' +
+    '<p><b>Odds.</b> P(the protocol lists a token on CoinGecko), from a two-stage ridge logistic: shrunk category listing rates ' +
+    '(prior a=' + R.model.odds_category_prior + '), then five snapshot features. The raw odds underprice the top decile, so a ' +
+    'two-parameter Platt map, fitted on the out-of-fold predictions, recalibrates them. Platt is monotone: it prices, it does not re-rank.</p>' +
+    '<p><b>Implied value.</b> Fitted value × calibrated odds, rounded to the dollar. The detail view recomputes it from the row&rsquo;s ' +
+    'own figures and says whether it matches.</p>' +
+    '<p><b>Farm plans.</b> Ten actions plus a verdict. The verdict prices ' + R.model.farm_actions + ' on-chain actions at the main ' +
+    'chain&rsquo;s gas plus ' + R.model.farm_hours + ' hours over four weeks; a plan CLEARS when the expected value covers at least ' +
+    R.model.verdict_per_dollar + 'x the gas and the odds are at least ' + pct(R.model.verdict_min_odds) + '.</p>' +
+    '<p><b>Pre-token, strictly.</b> A row ranks only when its market cap, CoinGecko id and symbol are all null — the kit&rsquo;s own rule, ' +
+    'and the rule the snapshot&rsquo;s watchlist is built on. Radar-6 tested only the market cap, so symbol-having protocols ranked as ' +
+    'pre-token; radar-7 does not. The 416 token-having protocols are in the Live view, never on the board.</p>';
+
+  // ---- detail dialog ----
+  var dialog = $('detail');
+  function openDetail(slug) {
+    var r = null;
+    rows.forEach(function (x) { if (x.slug === slug) r = x; });
+    if (!r) return;
+    var recomputed = Math.max(1, Math.round(r.fitted_value_usd * r.odds));
+    var impliedOk = recomputed === r.implied_value_usd;
+    var fittedCheck = Math.exp(r.model.category_effect + V.value.intercept + V.value.slope * r.model.log_tvl) * r.tvl_usd;
+    var fittedDelta = (fittedCheck - r.fitted_value_usd) / r.fitted_value_usd;
+    var fittedOk = Math.abs(fittedDelta) <= 0.005;
+    var z = V.odds.platt_a + V.odds.platt_b * (function (p) {
+      var c = Math.max(1e-4, Math.min(1 - 1e-4, p));
+      return Math.log(c / (1 - c));
+    })(r.odds_raw);
+    var oddsCheck = 1 / (1 + Math.exp(-z));
+    var oddsOk = Math.abs(oddsCheck - r.odds) <= 0.001;
+    var verdict = r.farm_steps[10];
+    var steps = r.farm_steps.slice(0, 10).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+    $('detail-body').innerHTML =
+      '<h2>' + esc(r.name) + '</h2>' +
+      '<p>Rank ' + r.rank + ' · ' + esc(r.category || '—') + ' · ' + esc(r.chains.join(', ')) + ' · TVL ' + money(r.tvl_usd) +
+      ' · age ' + days(r.age_days) + ' · 7d ' + change(r.change_7d) + '</p>' +
+      '<h3>Model breakdown</h3>' + dl([
+        ['Fitted value', money(r.fitted_value_usd) + ' = exp(' + num(r.model.category_effect) + ' category + ' + num(V.value.intercept) + ' intercept + ' + num(V.value.slope) + ' × ' + num(r.model.log_tvl) + ' logTVL) × ' + money(r.tvl_usd)],
+        ['Odds (raw → calibrated)', pct(r.odds_raw) + ' → ' + pct(r.odds) + ' (Platt a=' + num(V.odds.platt_a, 3) + ', b=' + num(V.odds.platt_b, 3) + ')'],
+        ['Implied value', '<b>' + money(r.implied_value_usd) + '</b> = fitted × odds'],
+      ]) +
+      '<h3>Recomputation check</h3><p>' +
+      '<span class="check ' + (impliedOk ? 'ok' : 'bad') + '">' + (impliedOk ? '✓' : '✗') + ' implied = round(fitted × odds): ' + money(recomputed) + '</span><br>' +
+      '<span class="check ' + (fittedOk ? 'ok' : 'bad') + '">' + (fittedOk ? '✓' : '✗') + ' fitted from the size curve: ' + money(fittedCheck) + ' (' + (fittedDelta * 100).toFixed(2) + '%)</span><br>' +
+      '<span class="check ' + (oddsOk ? 'ok' : 'bad') + '">' + (oddsOk ? '✓' : '✗') + ' calibrated odds from raw via Platt: ' + pct(oddsCheck) + '</span></p>' +
+      '<h3>Farm plan</h3><ol>' + steps + '</ol>' +
+      '<p class="' + (verdict.indexOf('Verdict: CLEAR.') === 0 ? 'verdict-clear' : 'verdict-no') + '">' + esc(verdict) + '</p>';
+    if (!dialog.open) dialog.showModal();
+  }
+  $('detail-close').addEventListener('click', function () { dialog.close(); });
+
+  // ---- deep links: #detail=<slug>, #tab=<name>, #cat=<category> ----
+  renderBoard();
+  var hash = window.location.hash || '';
+  var m = /#detail=([^&]+)/.exec(hash);
+  var t = /#tab=(board|live|model)/.exec(hash);
+  var c = /#cat=([^&]+)/.exec(hash);
+  if (t) showTab(t[1]);
+  if (c) {
+    var cat = decodeURIComponent(c[1]);
+    if (cats.indexOf(cat) >= 0) { sel.value = cat; state.cat = cat; renderBoard(); }
+  }
+  if (m) openDetail(decodeURIComponent(m[1]));
+})();
