@@ -606,3 +606,113 @@ screenshots were retaken from the rebuilt dashboard, and the sealed gate reports
 The leaders' dossier claims odds AUC ~0.84; the honest held-out figure is now **0.815**. The gap has
 narrowed from ~0.11 (round 1) to ~0.065 (round 2) to ~0.025 (round 3) without any rule being softened
 and without a single protocol name being special-cased. It is still not reproduced.
+
+## 10. Round 4 (2026-12-10, WIB) — the joint value fit and the category-relative size term
+
+Round 4's brief: reproduce the r3 state (`nemo/r3-family-ranks` at `e815343`) behind a clean 8/8 gate
+before touching anything, then hunt genuinely new held-out value and odds levers — and if none survive,
+say so. Two did.
+
+### 10.1 The baseline, reproduced before anything was changed
+
+The reconstruction builds, the sealed gate reports **8/8**, and two consecutive builds are
+byte-identical. The metrics match the brief exactly: odds AUC **0.8151**, log-loss **0.4377**, Brier
+**0.1438**, Platt **1.579 / 1.536**; value R² **0.2177**, LOO **4.4772**, five-fold **4.5038**,
+walk-forward **3.9113**. Two independent harnesses (odds and value) were built on the model's own
+fitting primitives, and each reproduces the model's own figures to four decimals. Every lever number
+below comes from those harnesses, so a lever that is not real shows up as a lever that is not real.
+
+### 10.2 Adopted value lever: alternate the two stages to convergence
+
+The value fit was two independent steps: category means read off the raw log-ratio `y`, then a
+Huber-IRLS ridge for the slope on `y` minus the mean. They are not independent — the slope is fitted
+on what the means leave behind, so one pass leaves the means answering a slope the fit has already
+moved past. Alternating the pair to convergence solves the joint fit. Held-out, all three splits move
+together and R² rises:
+
+| Value fit | R² | LOO | five-fold | walk-forward |
+| --- | --- | --- | --- | --- |
+| r3 (one pass) | 0.2177 | 4.4772 | 4.5038 | 3.9113 |
+| + 1 alternation | 0.2226 | 4.4413 | 4.4600 | 3.8558 |
+| **+ 3 alternations (adopted)** | **0.2228** | **4.4399** | **4.4561** | **3.8530** |
+
+LOO −0.83%, five-fold −1.06%, walk-forward −1.49%, R² 0.2177 → 0.2228. Over 20 shuffle seeds the
+five-fold improves in **20 of 20**, mean paired delta −0.0355, paired sd 0.0105. The fitted values stop
+moving after the third alternation; passes 3 through 60 give identical boards, metrics and bootstrap
+ranges, so `value_joint_passes = 3` is the count at which the alternation has settled.
+
+One property has to be stated plainly: the alternation has a **flat direction**. Only
+`category effect + slope × logTVL` is identified, so the split between the two is not, and iterations
+past the third drift the intercept and the category levels while moving no fitted value at all. The
+adopted constants are intercept **−0.2358**, slope **−0.4489** (was −0.2785 / −0.4116); a run with more
+passes would print a different intercept and the same board. That is a parameterisation artefact, not
+instability — but it is why the pass count is a stated constant and not a convergence loop.
+
+Measured and **not** adopted: median category location (LOO 4.4310, five-fold 4.4529, but walk-forward
+3.8618 — worse than the adopted arm, and noisier across seeds: 19/20 at paired sd 0.0323); a
+Huber-weighted robust joint fit (best LOO and five-fold, 4.4160 / 4.4334, but in-sample R² falls to
+0.2147, below r3's 0.2177 headline, so rejected); delta 1.0 / 2.0 / 3.0, lambda 3 / 30 and k 10 / 40 all
+mixed across the three splits.
+
+### 10.3 Adopted odds lever: the category-relative size term
+
+The eleventh feature is `log TVL − mean log TVL of the row's own category`: how large the protocol is
+against what its category typically carries. It is one structured category term, and the model reads it
+as "categories whose members are typically large are listed less often than the shrunk category rate
+alone says". Held-out, five-fold, out-of-fold:
+
+| Odds feature set | AUC (seed 20261127) | 10-seed mean ± sd | log-loss | Brier |
+| --- | --- | --- | --- | --- |
+| r3 fit (10 features, lambda 2) | 0.8151 | 0.8140 ± 0.0032 | 0.4377 | 0.1438 |
+| **+ category-relative size (adopted)** | **0.8191** | **0.8185 ± 0.0031** | 0.4316 | 0.1410 |
+
+Ten of ten shuffle seeds improve; paired mean delta **+0.0045** with a paired sd of **0.0010**. On the
+code's own seed the gain is +0.0040.
+
+This is **not** a brand-new mechanism, and the notes say so rather than pretending otherwise: the same
+term was measured in round 2 on the base-7 feature set, where it was worth **−0.0014** (one seed of ten
+improved) and was correctly rejected. What changed is the model it is added to — on the ten-feature fit
+the term is worth +0.0045 — and that reversal was checked rather than assumed:
+the round-2 result reproduces exactly on the base-7 set (0.7247 vs 0.7246, 10-seed mean −0.0014), and
+the same term is already worth +0.0030 on the round-2 nine-feature set.
+
+It is also not just "a lower category prior". Sweeping the prior on the ten-feature fit gives
+a=10 → 0.8037, a=20 → 0.8091, a=40 → 0.8128, **a=80 → 0.8140**, a=160 → 0.8133, so a=80 is still the
+optimum and the adopted feature keeps a=80.
+
+Measured and rejected this round (paired 10-seed, on top of the r3 fit): logTVL − category *median*
+(+0.0027, 10/10), category median logTVL alone (+0.0028, 10/10), logTVL − category max (+0.0032, 10/10),
+growth − category median growth (+0.0011, 10/10), TVL-above-category-median flag (+0.0016, 8/10),
+name contained in another name (+0.0006, 9/10), >=2 shared name tokens (+0.0005, 7/10),
+log(1 + first-chain group size) (+0.0002, 6/10), log(1 + category size) (0.0000, 7/10),
+family distinct categories (−0.0007, 6/10), age − category median age (−0.0008, 3/10),
+logTVL − category min (−0.0023, 0/10).
+
+### 10.4 Result on the board, and verification
+
+Board size, the strict pre-token rule, the ledger and watchlist coverage are unchanged: **186 rows,
+40/40 watchlist**, ledger 758 = 186 + 416 + 124 + 11 + 0 + 0 + 21 + 0. **161 of 186 rows change rank.**
+The new top five are gauntlet, veda, usdd, lightning-network, steakhouse-financial. Farm CLEAR verdicts
+152 → **151**, top implied value $13,846,729 → **$18,211,410**, bottom $26,679 → **$19,949**.
+`board.json` 423526 → **423553 B**; dossier 762573 → **764695 B** (the page text and the re-shot
+screenshots).
+
+Differentiation moved both ways and the honest reading is mixed: Spearman(fitted vs TVL) 0.9481 →
+**0.9612** — the size curve on its own now sorts *more* like TVL — while Spearman(expected vs TVL)
+0.5740 → **0.5482**, so the ranked board is less of a TVL sort.
+
+The rebuild is deterministic (two runs byte-identical, including the 200-draw bootstrap), the three
+1440×900 screenshots were re-shot from the rebuilt dashboard, and the sealed gate reports **8/8**,
+including `dossier_matches` byte-identical to a fresh `buildDossier` and `page_matches_board` 186/186.
+
+### 10.5 Still not reconciled
+
+The leaders' dossier claims odds AUC ~0.84; the honest held-out figure is now **0.819**. The gap has
+narrowed from ~0.11 (round 1) to ~0.065 (round 2) to ~0.025 (round 3) to ~**0.021**. It is still not
+reproduced.
+
+Adaptive-selection caveat, unchanged and now doubled: both levers were picked by looking at held-out
+metrics, and the odds term was picked on the same out-of-fold AUC that reports its gain. The numbers are
+measured, seeded and reproducible (`node main.ts` prints them), but they are optimistic estimates, not
+unbiased ones. The value lever is the more defensible of the two: it changes no feature and no
+hyperparameter, only whether the fit is solved.
