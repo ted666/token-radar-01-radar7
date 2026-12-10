@@ -1155,8 +1155,8 @@ export function farmSteps(p: SnapshotProtocol, age: number | null, expected: num
   const hold = holdDaysFor(age);
   const verdict = verdictFor(expected, odds, chain, model);
   const verdictLine = verdict.clears
-    ? `Verdict: CLEAR. Expected value $${Math.round(expected).toLocaleString('en-US')} at ${(odds * 100).toFixed(1)}% odds covers ${model.farm_actions} actions at about $${verdict.gasTotal.toFixed(2)} of gas (${verdict.perDollar.toFixed(1)}x per gas dollar); bring at least $${Math.round(verdict.minCapital)} of capital.`
-    : `Verdict: NO. Expected value $${Math.round(expected).toLocaleString('en-US')} at ${(odds * 100).toFixed(1)}% odds does not cover ${model.farm_actions} actions at about $${verdict.gasTotal.toFixed(2)} of gas (${verdict.perDollar.toFixed(1)}x per gas dollar); skip it unless the odds rise.`;
+    ? `Verdict: CLEAR. Expected value $${Math.round(expected).toLocaleString('en-US')} at ${(odds * 100).toFixed(1)}% odds covers ${model.farm_actions} actions at about $${verdict.gasTotal.toFixed(2)} of gas (${verdict.perDollar.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x per gas dollar); bring at least $${Math.round(verdict.minCapital)} of capital.`
+    : `Verdict: NO. Expected value $${Math.round(expected).toLocaleString('en-US')} at ${(odds * 100).toFixed(1)}% odds does not cover ${model.farm_actions} actions at about $${verdict.gasTotal.toFixed(2)} of gas (${verdict.perDollar.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x per gas dollar); skip it unless the odds rise.`;
   return [
     {
       text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,

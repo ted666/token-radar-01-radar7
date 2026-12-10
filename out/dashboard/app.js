@@ -33,19 +33,28 @@
     '<span><b>board.json</b> <code>' + esc(I.board_sha256.slice(0, 16)) + '…</code> (' + I.board_bytes.toLocaleString('en-US') + ' bytes)</span>' +
     '<span><b>Ledger</b> ' + L.total + ' protocols accounted for</span>';
 
-  // ---- theme: light/dark + accent palette (in-page state; light blue is the base) ----
+  // ---- theme: light/dark + accent palette, persisted in localStorage ----
+  // A fresh profile (or storage unavailable) falls back to light blue, the base.
+  var store = {
+    get: function (k, d) { try { var v = window.localStorage.getItem('radar7:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { window.localStorage.setItem('radar7:' + k, JSON.stringify(v)); } catch (e) {} },
+  };
   var root = document.documentElement;
   function setTheme(t) {
     root.dataset.theme = t;
     document.querySelectorAll('#theme [data-theme]').forEach(function (b) { b.classList.toggle('active', b.dataset.theme === t); });
+    store.set('theme', t);
   }
   function setAccent(a) {
     root.dataset.accent = a;
     document.querySelectorAll('#theme [data-accent]').forEach(function (b) { b.classList.toggle('active', b.dataset.accent === a); });
+    store.set('accent', a);
   }
   document.querySelectorAll('#theme [data-theme]').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.theme); }); });
   document.querySelectorAll('#theme [data-accent]').forEach(function (b) { b.addEventListener('click', function () { setAccent(b.dataset.accent); }); });
-  setTheme('light'); setAccent('blue');
+  setTheme(store.get('theme', 'light') === 'dark' ? 'dark' : 'light');
+  var savedAccent = store.get('accent', 'blue');
+  setAccent(savedAccent === 'teal' || savedAccent === 'plum' ? savedAccent : 'blue');
 
   // ---- evidence-first cover: the top five picks with the figures behind each one ----
   // Rendered from the same data.js rows as the board, so the cover and the board cannot
@@ -105,6 +114,14 @@
 
   // ---- board table ----
   var state = { sort: 'rank', dir: 1, q: '', cat: '', chain: '', pinned: [], cmp: [] };
+  // Restored pins and compare picks, validated against the board rows; a fresh
+  // profile restores nothing, so the first load is always the default view.
+  (function () {
+    var slugs = {};
+    rows.forEach(function (r) { slugs[r.slug] = true; });
+    state.pinned = store.get('pins', []).filter(function (s) { return slugs[s]; });
+    state.cmp = store.get('cmp', []).filter(function (s) { return slugs[s]; }).slice(0, 3);
+  })();
   var lastList = [];
   var tbody = document.querySelector('#board tbody');
   function filtered() {
@@ -179,7 +196,7 @@
     var metrics = [
       ['Rank', function (r) { return '#' + r.rank; }],
       ['Category', function (r) { return esc(r.category || '—'); }],
-      ['Chains', function (r) { return esc(r.chains.join(', ')); }],
+      ['Chains', function (r) { return esc(r.chains.slice(0, 3).join(', ') + (r.chains.length > 3 ? ' +' + (r.chains.length - 3) + ' more' : '')); }],
       ['TVL', function (r) { return money(r.tvl_usd); }],
       ['Fitted value', function (r) { return money(r.fitted_value_usd); }],
       ['Odds', function (r) { return pct(r.odds); }],
@@ -195,7 +212,7 @@
       }).join('') + '</tbody></table>' +
       '<button id="cmp-clear" type="button">Clear comparison</button>';
     panel.hidden = false;
-    $('cmp-clear').addEventListener('click', function () { state.cmp = []; renderCompare(); renderBoard(); });
+    $('cmp-clear').addEventListener('click', function () { state.cmp = []; store.set('cmp', state.cmp); renderCompare(); renderBoard(); });
   }
   function toggleCmp(slug, on) {
     var at = state.cmp.indexOf(slug);
@@ -203,6 +220,7 @@
       if (state.cmp.length >= 3) { renderCompare(); return false; }
       state.cmp.push(slug);
     } else if (!on && at >= 0) state.cmp.splice(at, 1);
+    store.set('cmp', state.cmp);
     renderCompare(); renderBoard();
     return true;
   }
@@ -212,6 +230,7 @@
       var slug = pin.dataset.slug;
       var at = state.pinned.indexOf(slug);
       if (at >= 0) state.pinned.splice(at, 1); else state.pinned.push(slug);
+      store.set('pins', state.pinned);
       renderBoard();
       return;
     }
@@ -229,9 +248,9 @@
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   $('export').addEventListener('click', function () {
-    var lines = [['rank', 'name', 'slug', 'category', 'chains', 'tvl_usd', 'change_7d', 'age_days', 'fitted_value_usd', 'odds', 'implied_value_usd', 'rank_90pct'].join(',')];
+    var lines = [['rank', 'name', 'slug', 'category', 'chains', 'tvl_usd', 'change_7d', 'age_days', 'fitted_value_usd', 'odds', 'odds_raw', 'implied_value_usd', 'rank_90pct', 'rank_90pct_lo', 'rank_90pct_hi'].join(',')];
     lastList.forEach(function (r) {
-      lines.push([r.rank, r.name, r.slug, r.category || '', r.chains.join(';'), r.tvl_usd, r.change_7d, r.age_days, r.fitted_value_usd, r.odds, r.implied_value_usd, rangeText(r.rank_range)].map(csvCell).join(','));
+      lines.push([r.rank, r.name, r.slug, r.category || '', r.chains.join(';'), r.tvl_usd, r.change_7d, r.age_days, r.fitted_value_usd, r.odds, r.odds_raw, r.implied_value_usd, rangeText(r.rank_range), r.rank_range.lo, r.rank_range.hi].map(csvCell).join(','));
     });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/csv' }));
@@ -332,6 +351,7 @@
     '<p><b>Pre-token, strictly.</b> A row ranks only when its market cap, CoinGecko id and symbol are all null — the kit&rsquo;s own rule, ' +
     'and the rule the snapshot&rsquo;s watchlist is built on. Radar-6 tested only the market cap, so symbol-having protocols ranked as ' +
     'pre-token; radar-7 does not. The 416 token-having protocols are in the Live view, never on the board.</p>' +
+    '<p><b>Why these 12 rows.</b> Twelve board rows sit outside the strict rule&rsquo;s letter only in two narrow ways: ten rank above the $50,000,000 floor while the house watchlist leaves them out, and two carry a version marker (aera-v3, rocketswap-anubis-v2). Every one of the twelve passes the checkable pre-token rules &mdash; market cap, CoinGecko id and symbol all null &mdash; and each is named here so the check can be repeated, in rank order: polymarket-international, sentora-curator, bitfi-basis, defi-saver-asset-management, cian-yield-layer, gtbtc, mellow-core, figure-markets-prime, figure-markets-exchange, theo-network-thusd, aera-v3, rocketswap-anubis-v2. The snapshot carries no parentProtocol field, so parentage cannot be checked from the snapshot; the check is by the checkable rules.</p>' +
     '<p><b>Rank ranges.</b> A rank is a point estimate; the curve behind it is not that precise. The bootstrap re-draws the value fit&rsquo;s ' + V.value.reference_n + '-protocol reference set with replacement B=' + B.draws + ' times at a fixed seed (' + B.seed + '), refits the same ' +
     'Huber-IRLS ridge each time, rescores every board row and re-ranks the board by implied value. Each row&rsquo;s point-estimate odds are held fixed, so the interval isolates the value fit&rsquo;s own ' +
     'uncertainty; the interval is the 5th to 95th percentile of the ' + B.draws + ' refit ranks. The board&rsquo;s own ranks never move &mdash; the range only says how tightly the data pins them. ' +
@@ -391,6 +411,7 @@
 
   // ---- deep links: #detail=<slug>, #tab=<name>, #cat=<category>, #chain=<chain> ----
   renderBoard();
+  renderCompare(); // shows restored compare picks (if any) on load
   var hash = window.location.hash || '';
   var m = /#detail=([^&]+)/.exec(hash);
   var t = /#tab=(board|live|model)/.exec(hash);

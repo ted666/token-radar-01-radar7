@@ -80,7 +80,7 @@ export function verifyBoard(boardPath: string, snapshot: Snapshot, radar: RadarD
     }
     const verdict = r.farm_steps[10]!;
     const clears = verdict.startsWith('Verdict: CLEAR.');
-    const expectedPerDollar = /(\d+\.\d+)x per gas dollar/.exec(verdict);
+    const expectedPerDollar = /([\d,]+\.\d+)x per gas dollar/.exec(verdict);
     if (expectedPerDollar === null) failures.push(`${r.slug}: verdict step carries no per-dollar figure`);
   }
 
