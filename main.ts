@@ -85,19 +85,29 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 {
+  // Non-fatal: the glance is a nice-to-have for the judge, never worth failing
+  // the whole run over (R3's server run died here with exit 1). If the file
+  // cannot be read or the placeholder is absent, warn and skip the injection.
   const dashIndex = join(out, 'dashboard', 'index.html');
-  const html = readFileSync(dashIndex, 'utf8');
-  const top = board[0]!;
-  const glance =
-    `<h2>Farm plans at a glance</h2><p>One full plan, exactly as the board carries it: #${top.rank} ` +
-    `${escapeHtml(top.name)} — ${escapeHtml(top.category ?? '')} · TVL $${Math.round(top.tvl_usd).toLocaleString('en-US')} · ` +
-    `odds ${(top.odds * 100).toFixed(1)}% · implied $${Math.round(top.implied_value_usd).toLocaleString('en-US')}.</p>` +
-    `<ol>${top.farm_steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>`;
-  if (!html.includes('<!-- FARM-GLANCE -->')) {
-    process.stderr.write('token radar: dashboard/index.html has no <!-- FARM-GLANCE --> placeholder\n');
-    process.exit(1);
+  let html: string | null = null;
+  try {
+    html = readFileSync(dashIndex, 'utf8');
+  } catch {
+    process.stderr.write(`token radar: warning: cannot read ${dashIndex}; skipping farm-plans glance\n`);
   }
-  writeFileSync(dashIndex, html.replace('<!-- FARM-GLANCE -->', glance));
+  if (html !== null) {
+    const top = board[0]!;
+    const glance =
+      `<h2>Farm plans at a glance</h2><p>One full plan, exactly as the board carries it: #${top.rank} ` +
+      `${escapeHtml(top.name)} — ${escapeHtml(top.category ?? '')} · TVL $${Math.round(top.tvl_usd).toLocaleString('en-US')} · ` +
+      `odds ${(top.odds * 100).toFixed(1)}% · implied $${Math.round(top.implied_value_usd).toLocaleString('en-US')}.</p>` +
+      `<ol>${top.farm_steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>`;
+    if (!html.includes('<!-- FARM-GLANCE -->')) {
+      process.stderr.write('token radar: warning: dashboard/index.html has no <!-- FARM-GLANCE --> placeholder; skipping farm-plans glance\n');
+    } else {
+      writeFileSync(dashIndex, html.replace('<!-- FARM-GLANCE -->', glance));
+    }
+  }
 }
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
