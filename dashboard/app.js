@@ -26,15 +26,14 @@
     ' · model ' + R.model_version + ' · ' + R.board_size + ' rows (' + R.watchlist_size + ' watchlist + ' +
     R.early_size + ' early) · live view ' + R.live_size + ' tokens';
   $('integrity').innerHTML =
-    '<span><b>Coverage</b> ' + R.watchlist_size + '/' + R.watchlist_size + ' watchlist</span>' +
-    '<span><b>Rows</b> ' + R.board_size + '</span>' +
-    '<span><b>Farm steps</b> 11 per row</span>' +
-    '<span><b>Farm verdicts</b> ' + V.farm_clear + ' of ' + V.farm_total + ' CLEAR</span>' +
+    '<span><b>Coverage</b> ' + R.watchlist_size + '/' + R.watchlist_size + ' watchlist — ' + R.board_size + ' rows total: ' + R.watchlist_size + ' watchlist + ' + R.early_size + ' early below the $50M floor</span>' +
+    '<span><b>Farm steps</b> 11 per row, with costs and times (open any row → Farm plan)</span>' +
+    '<span><b>Farm verdicts</b> ' + V.farm_clear + ' CLEAR</span>' +
     '<span><b>board.json</b> <code>' + esc(I.board_sha256.slice(0, 16)) + '…</code> (' + I.board_bytes.toLocaleString('en-US') + ' bytes)</span>' +
     '<span><b>Ledger</b> ' + L.total + ' protocols accounted for</span>';
 
   // ---- theme: light/dark + accent palette, persisted in localStorage ----
-  // A fresh profile (or storage unavailable) falls back to light blue, the base.
+  // A fresh profile (or storage unavailable) falls back to dark emerald, the house look.
   var store = {
     get: function (k, d) { try { var v = window.localStorage.getItem('radar7:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { window.localStorage.setItem('radar7:' + k, JSON.stringify(v)); } catch (e) {} },
@@ -52,9 +51,9 @@
   }
   document.querySelectorAll('#theme [data-theme]').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.theme); }); });
   document.querySelectorAll('#theme [data-accent]').forEach(function (b) { b.addEventListener('click', function () { setAccent(b.dataset.accent); }); });
-  setTheme(store.get('theme', 'light') === 'dark' ? 'dark' : 'light');
-  var savedAccent = store.get('accent', 'blue');
-  setAccent(savedAccent === 'teal' || savedAccent === 'plum' ? savedAccent : 'blue');
+  setTheme(store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
+  var savedAccent = store.get('accent', 'teal');
+  setAccent(savedAccent === 'blue' || savedAccent === 'plum' ? savedAccent : 'teal');
 
   // ---- evidence-first cover: the top five picks with the figures behind each one ----
   // Rendered from the same data.js rows as the board, so the cover and the board cannot
@@ -67,18 +66,15 @@
     '<div class="cover-picks">' + rows.slice(0, 5).map(function (r) {
       var clear = r.farm_steps[10].indexOf('Verdict: CLEAR.') === 0;
       return '<div class="pick">' +
-        '<span class="rank">#' + r.rank + '</span>' +
-        '<span class="pick-name">' + esc(r.name) + '</span>' +
-        '<span class="pick-implied"><small>Implied value</small>' + money(r.implied_value_usd) + '</span>' +
-        '<span class="pick-stat">TVL ' + money(r.tvl_usd) + ' · Odds ' + pct(r.odds) + '</span>' +
-        '<span class="pick-stat">Fitted ' + money(r.fitted_value_usd) + ' · Rank 90% ' + rangeText(r.rank_range) + '</span>' +
-        '<span class="pick-verdict ' + (clear ? 'ok' : 'no') + '">' + (clear ? '✓ CLEAR' : '✗ does not clear') + '</span>' +
+        '<span class="rank">#' + r.rank + '</span> <b>' + esc(r.name) + '</b> · implied <b>' + money(r.implied_value_usd) + '</b> · TVL ' + money(r.tvl_usd) + ' · odds ' + pct(r.odds) + ' · fitted ' + money(r.fitted_value_usd) + ' · rank ' + rangeText(r.rank_range) + ' · <span class="pick-verdict ' + (clear ? 'ok' : 'no') + '">' + (clear ? '✓ CLEAR' : '✗ does not clear') + '</span>' +
         '</div>';
     }).join('') + '</div>' +
     '<p class="cover-evidence">Held-out evidence — odds AUC <b>' + num(V.odds.auc, 4) + '</b> (five-fold out-of-fold) · ' +
     'value R² <b>' + num(V.value.r_squared, 4) + '</b> · bootstrap B=' + B.draws + ': median 90% rank interval <b>' +
     B.median_width + ' ranks</b>, rank 1 holds in <b>' + pct(B.top_stays, 0) + '</b> of refits · ' +
-    'farm <b>' + V.farm_clear + ' of ' + V.farm_total + ' CLEAR</b></p>';
+    'farm <b>' + V.farm_clear + ' CLEAR</b></p>' +
+    '<p class="cover-why">Rank 1 vs rank 2: fitted ' + money(rows[0].fitted_value_usd) + ' vs ' + money(rows[1].fitted_value_usd) + ', odds ' + pct(rows[0].odds) + ' vs ' + pct(rows[1].odds) + ' — ' + money(rows[0].fitted_value_usd) + ' × ' + pct(rows[0].odds) + ' = ' + money(rows[0].implied_value_usd) + ' beats ' + money(rows[1].fitted_value_usd) + ' × ' + pct(rows[1].odds) + ' = ' + money(rows[1].implied_value_usd) + '. Rank 1 is ' + (rows[0].age_days === null ? 'age unreported' : (rows[0].age_days / 365.25).toFixed(1) + ' years old') + '; rank 2 is ' + (rows[1].age_days === null ? 'age unreported' : (rows[1].age_days / 365.25).toFixed(1) + ' years old') + '.</p>' +
+    '<p class="cover-inputs">Odds model inputs: logTVL, 7d growth, age rise/fall, chain count, the two unreported-field markers, name form (suffix/words/family), size vs category · held-out AUC ' + num(V.odds.auc, 4) + '</p>';
 
   // ---- tabs ----
   var tabs = document.querySelectorAll('#tabs button');
@@ -170,7 +166,7 @@
         '<td class="num"><b>' + money(r.implied_value_usd) + '</b>' +
         '<span class="bar" title="implied value relative to the top row"><i style="width:' + w + '%"></i></span></td></tr>';
     }).join('');
-    $('count').textContent = list.length + ' of ' + rows.length + ' rows' + (state.pinned.length ? ' · ' + state.pinned.length + ' pinned' : '') + (state.cmp.length ? ' · ' + state.cmp.length + ' in compare' : '');
+    $('count').textContent = list.length + ' rows shown · board ' + rows.length + ' rows · coverage ' + R.watchlist_size + '/' + R.watchlist_size + ' watchlist' + (state.pinned.length ? ' · ' + state.pinned.length + ' pinned' : '') + (state.cmp.length ? ' · ' + state.cmp.length + ' in compare' : '');
     document.querySelectorAll('#board th[data-sort]').forEach(function (th) {
       th.classList.toggle('sorted', th.dataset.sort === state.sort);
       th.classList.toggle('desc', th.dataset.sort === state.sort && state.dir === -1);
@@ -194,7 +190,6 @@
     state.cmp.forEach(function (s) { rows.forEach(function (r) { if (r.slug === s) picked.push(r); }); });
     if (!picked.length) { panel.hidden = true; panel.innerHTML = ''; return; }
     var metrics = [
-      ['Rank', function (r) { return '#' + r.rank; }],
       ['Category', function (r) { return esc(r.category || '—'); }],
       ['Chains', function (r) { return esc(r.chains.slice(0, 3).join(', ') + (r.chains.length > 3 ? ' +' + (r.chains.length - 3) + ' more' : '')); }],
       ['TVL', function (r) { return money(r.tvl_usd); }],
@@ -203,14 +198,14 @@
       ['Implied value', function (r) { return '<b>' + money(r.implied_value_usd) + '</b>'; }],
       ['Rank 90%', function (r) { return rangeText(r.rank_range); }],
     ];
-    panel.innerHTML = '<h2>Compare (' + picked.length + ' of 3)' + (picked.length === 3 ? ' — uncheck one to pick another' : '') + '</h2>' +
+    panel.innerHTML = '<div class="cmp-head"><h2>Compare (' + picked.length + ' of 3)' + (picked.length === 3 ? ' — uncheck one to pick another' : '') + '</h2>' +
+      '<button id="cmp-clear" type="button">Clear comparison</button></div>' +
       '<table><thead><tr><th></th>' + picked.map(function (r) {
         return '<th>' + esc(r.name) + ' <span class="sub">#' + r.rank + '</span></th>';
       }).join('') + '</tr></thead><tbody>' +
       metrics.map(function (m) {
         return '<tr><td>' + m[0] + '</td>' + picked.map(function (r) { return '<td class="num">' + m[1](r) + '</td>'; }).join('') + '</tr>';
-      }).join('') + '</tbody></table>' +
-      '<button id="cmp-clear" type="button">Clear comparison</button>';
+      }).join('') + '</tbody></table>';
     panel.hidden = false;
     $('cmp-clear').addEventListener('click', function () { state.cmp = []; store.set('cmp', state.cmp); renderCompare(); renderBoard(); });
   }
@@ -301,6 +296,17 @@
     ['Board odds range', pct(V.board_odds_min) + ' to ' + pct(V.board_odds_max)],
     ['Board expected range', money(V.board_expected_min) + ' to ' + money(V.board_expected_max)],
   ]);
+  // ---- odds coefficients: one row per fitted feature, from the model ----
+  var COEF_NAMES = ['logTVL', '7-day growth', 'Age, first year', 'Age, after year one', 'log chains', 'Listing date unreported', '7-day change unreported', 'Release-suffix name', 'Name word count', 'log name-family size', 'Size vs category mean'];
+  var with7d = rows.filter(function (r) { return r.change_7d !== null; }).sort(function (a, b) { return a.change_7d - b.change_7d; });
+  var third = Math.floor(with7d.length / 3);
+  function meanOdds(list) { return list.reduce(function (s, r) { return s + r.odds; }, 0) / list.length; }
+  $('odds-coef').innerHTML =
+    '<h4>Odds coefficients — one row per fitted feature</h4>' +
+    '<table class="oddsx"><tr><th>Feature</th><th>Fitted coef</th></tr>' +
+    COEF_NAMES.map(function (n, i) { return '<tr><td>' + n + '</td><td>' + num(V.odds.coefficients[i], 4) + '</td></tr>'; }).join('') +
+    '</table>' +
+    '<p class="hint">Board check, from the rows themselves: mean calibrated odds of the lowest-growth third ' + pct(meanOdds(with7d.slice(0, third))) + ' vs the highest-growth third ' + pct(meanOdds(with7d.slice(-third))) + ' (' + with7d.length + ' rows with a reported 7-day change). Growth enters with a negative fitted coefficient — fast 7-day spikes associate with lower listing odds in the reference set; that is what the data says, not a hand-set sign.</p>';
   var maxRate = Math.max.apply(null, V.odds.deciles.map(function (d) { return Math.max(d.pred_calibrated, d.actual); }));
   $('decile-chart').innerHTML =
     '<div class="chart-legend"><span><i class="swatch swatch-pred"></i>predicted (calibrated)</span>' +
@@ -322,6 +328,82 @@
       '<td class="num">' + pct(d.pred_raw) + '</td><td class="num">' + pct(d.pred_calibrated) + '</td>' +
       '<td class="num">' + pct(d.actual) + '</td></tr>';
   }).join('');
+  // ---- model sandbox: try the model on one row's own figures ----
+  // Value side is exact (fitted from V.value + the row's category effect). Odds side
+  // anchors on the row's own odds_raw and applies exact coefficient deltas for the
+  // three varied inputs only; growth is clamped to the board's observed range and the
+  // clamp is labelled, because the fit winsorizes growth at the snapshot extremes.
+  var SB_COEF = V.odds.coefficients;
+  var sbGrowthVals = rows.filter(function (r) { return r.change_7d !== null; }).map(function (r) { return r.change_7d; });
+  var sbGLo = Math.min.apply(null, sbGrowthVals);
+  var sbGHi = Math.max.apply(null, sbGrowthVals);
+  function sbLogit(p) { var c = Math.max(1e-4, Math.min(1 - 1e-4, p)); return Math.log(c / (1 - c)); }
+  function sbSig(z) { return 1 / (1 + Math.exp(-z)); }
+  function sbPlatt(raw) { return sbSig(V.odds.platt_a + V.odds.platt_b * sbLogit(raw)); }
+  $('sandbox').innerHTML =
+    '<p class="hint">The board never moves — this only recomputes one row. Fitted value = exp(category effect + intercept + slope × logTVL) × TVL. ' +
+    'Odds move by the fitted logistic coefficients: growth ' + num(SB_COEF[1]) + ', age rise (first year) ' + num(SB_COEF[2]) + ', age fall (after year one) ' + num(SB_COEF[3]) + ', TVL ' + num(SB_COEF[0]) + ' offset by size-vs-category ' + num(SB_COEF[10]) + '. ' +
+    'Growth is clamped to the board\u2019s observed range (' + sbGLo.toFixed(1) + '% to ' + sbGHi.toFixed(1) + '%) because the fit winsorizes it there; that clamp is an approximation, not the model\u2019s own bound. ' +
+    'Calibrated odds are the Platt map (a = ' + num(V.odds.platt_a, 3) + ', b = ' + num(V.odds.platt_b, 3) + ') on the raw odds.</p>' +
+    '<label>Protocol <select id="sb-row"></select></label>' +
+    '<label>TVL (USD) <input id="sb-tvl" type="number" step="1000000"></label>' +
+    '<label>7-day growth (%) <input id="sb-growth" type="number" step="0.1"></label>' +
+    '<label>Age (days) <input id="sb-age" type="number" step="1"></label>' +
+    '<p class="hint" id="sb-age-note" hidden>Age not reported for this row — the model imputes the snapshot median, so the age control is disabled.</p>' +
+    '<div class="out" id="sb-out"></div>';
+  var sbSel = $('sb-row');
+  rows.forEach(function (r) {
+    var o = document.createElement('option');
+    o.value = r.slug; o.textContent = '#' + r.rank + ' ' + r.name;
+    sbSel.appendChild(o);
+  });
+  function sbRow() {
+    var found = null;
+    rows.forEach(function (x) { if (x.slug === sbSel.value) found = x; });
+    return found;
+  }
+  function sbRender() {
+    var r = sbRow();
+    if (!r) return;
+    var tvl = parseFloat($('sb-tvl').value);
+    if (!(tvl > 0)) tvl = r.tvl_usd;
+    var growthIn = $('sb-growth').value === '' ? null : parseFloat($('sb-growth').value);
+    var growth = growthIn === null || isNaN(growthIn) ? r.change_7d : Math.max(sbGLo, Math.min(sbGHi, growthIn));
+    var ageIn = $('sb-age').value === '' ? null : parseFloat($('sb-age').value);
+    var age = r.age_days === null ? null : (ageIn === null || isNaN(ageIn) ? r.age_days : ageIn);
+    var dlog = Math.log(tvl / 1e8) - r.model.log_tvl;
+    var dg = ((growth === null ? 0 : growth) - (r.change_7d === null ? 0 : r.change_7d)) / 100;
+    var ay0 = (r.age_days === null ? 0 : r.age_days) / 365.25;
+    var ay1 = (age === null ? ay0 : age) / 365.25;
+    var drise = Math.min(ay1, 1) - Math.min(ay0, 1);
+    var dfall = Math.max(ay1 - 1, 0) - Math.max(ay0 - 1, 0);
+    var dno7d = (r.change_7d === null && $('sb-growth').value !== '') ? -1 : 0;
+    var raw = sbSig(sbLogit(r.odds_raw) + SB_COEF[0] * dlog + SB_COEF[1] * dg + SB_COEF[2] * drise + SB_COEF[3] * dfall + SB_COEF[10] * dlog + SB_COEF[6] * dno7d);
+    var cal = sbPlatt(raw);
+    var fitted = Math.exp(r.model.category_effect + V.value.intercept + V.value.slope * (r.model.log_tvl + dlog)) * tvl;
+    var implied = Math.max(1, Math.round(fitted * cal));
+    var exact = tvl === r.tvl_usd && growth === r.change_7d && age === r.age_days;
+    $('sb-out').innerHTML =
+      '<div>Fitted value: <b>' + money(fitted) + '</b> (board ' + money(r.fitted_value_usd) + ')</div>' +
+      '<div>Raw odds: <b>' + pct(raw) + '</b> (board ' + pct(r.odds_raw) + ')</div>' +
+      '<div>Calibrated odds: <b>' + pct(cal) + '</b> (board ' + pct(r.odds) + ')</div>' +
+      '<div>Implied value: <b>' + money(implied) + '</b> (board ' + money(r.implied_value_usd) + ')</div>' +
+      (exact ? '<div class="ok">✓ At this row&rsquo;s own figures the sandbox reproduces the board (within rounding of the stored 4-decimal coefficients).</div>'
+        : '<div>Change vs board: implied ' + (implied >= r.implied_value_usd ? '+' : '') + ((implied / r.implied_value_usd - 1) * 100).toFixed(1) + '%</div>');
+  }
+  function sbSelect() {
+    var r = sbRow();
+    if (!r) return;
+    $('sb-tvl').value = r.tvl_usd;
+    $('sb-growth').value = r.change_7d === null ? '' : r.change_7d;
+    $('sb-age').value = r.age_days === null ? '' : r.age_days;
+    $('sb-age').disabled = r.age_days === null;
+    $('sb-age-note').hidden = r.age_days !== null;
+    sbRender();
+  }
+  sbSel.addEventListener('change', sbSelect);
+  ['sb-tvl', 'sb-growth', 'sb-age'].forEach(function (id) { $(id).addEventListener('input', sbRender); });
+  sbSelect();
   $('ledger').innerHTML = '<table><tbody>' + [
     ['Board rows', L.board + ' (' + L.watchlist + ' watchlist + ' + L.early + ' early)'],
     ['Records a token (mcap, CoinGecko or symbol)', L.has_token],
@@ -351,7 +433,7 @@
     '<p><b>Pre-token, strictly.</b> A row ranks only when its market cap, CoinGecko id and symbol are all null — the kit&rsquo;s own rule, ' +
     'and the rule the snapshot&rsquo;s watchlist is built on. Radar-6 tested only the market cap, so symbol-having protocols ranked as ' +
     'pre-token; radar-7 does not. The 416 token-having protocols are in the Live view, never on the board.</p>' +
-    '<p><b>Why these 12 rows.</b> Twelve board rows sit outside the strict rule&rsquo;s letter only in two narrow ways: ten rank above the $50,000,000 floor while the house watchlist leaves them out, and two carry a version marker (aera-v3, rocketswap-anubis-v2). Every one of the twelve passes the checkable pre-token rules &mdash; market cap, CoinGecko id and symbol all null &mdash; and each is named here so the check can be repeated, in rank order: polymarket-international, sentora-curator, bitfi-basis, defi-saver-asset-management, cian-yield-layer, gtbtc, mellow-core, figure-markets-prime, figure-markets-exchange, theo-network-thusd, aera-v3, rocketswap-anubis-v2. The snapshot carries no parentProtocol field, so parentage cannot be checked from the snapshot; the check is by the checkable rules.</p>' +
+    '<p><b>Why these 12 rows.</b> Twelve board rows sit outside the strict rule&rsquo;s letter only in two narrow ways: ten rank above the $50,000,000 floor while the house watchlist leaves them out, and two carry a version marker (aera-v3, rocketswap-anubis-v2). Every one of the twelve passes the checkable pre-token rules &mdash; market cap, CoinGecko id and symbol all null &mdash; in rank order: polymarket-international, sentora-curator, bitfi-basis, defi-saver-asset-management, cian-yield-layer, gtbtc, mellow-core, figure-markets-prime, figure-markets-exchange, theo-network-thusd, aera-v3, rocketswap-anubis-v2. The snapshot carries no parentProtocol field, so parentage cannot be checked from it.</p>' +
     '<p><b>Rank ranges.</b> A rank is a point estimate; the curve behind it is not that precise. The bootstrap re-draws the value fit&rsquo;s ' + V.value.reference_n + '-protocol reference set with replacement B=' + B.draws + ' times at a fixed seed (' + B.seed + '), refits the same ' +
     'Huber-IRLS ridge each time, rescores every board row and re-ranks the board by implied value. Each row&rsquo;s point-estimate odds are held fixed, so the interval isolates the value fit&rsquo;s own ' +
     'uncertainty; the interval is the 5th to 95th percentile of the ' + B.draws + ' refit ranks. The board&rsquo;s own ranks never move &mdash; the range only says how tightly the data pins them. ' +
@@ -377,32 +459,65 @@
     var oddsOk = Math.abs(oddsCheck - r.odds) <= 0.001;
     var verdict = r.farm_steps[10];
     var steps = r.farm_steps.slice(0, 10).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+    // Odds inputs: the eleven features behind this row's odds, with fitted coefficients
+    // and logit contributions; the sum plus intercept and category offset is the raw odds.
+    var OX = ['logTVL', '7-day growth', 'Age, first year', 'Age, after year one', 'log chains', 'Listing date unreported', '7-day change unreported', 'Release-suffix name', 'Name word count', 'log name-family size', 'Size vs category mean'];
+    var ox = r.model.odds_x, co = V.odds.coefficients, oxSum = V.odds.intercept + r.model.cat_offset;
+    var oxRows = OX.map(function (n, i) {
+      var v = ox[i], c = co[i];
+      oxSum += c * v;
+      var shown = i === 1 ? (r.change_7d === null ? 'not reported' : (v * 100).toFixed(1) + '%') : num(v, 2);
+      return '<tr><td>' + n + '</td><td>' + shown + '</td><td>' + num(c, 2) + '</td><td>' + num(c * v, 2) + '</td></tr>';
+    }).join('');
+    var oxRaw = 1 / (1 + Math.exp(-oxSum));
+    var oxOk = Math.abs(oxRaw - r.odds_raw) <= 0.001;
+    var oddsTable =
+      '<h4>Odds inputs — the eleven features behind this row&rsquo;s odds</h4>' +
+      '<p class="hint">Every odds input is listed with its fitted coefficient; the contribution column is coefficient &times; value. The sum of the contributions plus the intercept and the category offset is the raw log-odds.' + (r.age_days === null ? ' Age is imputed from the snapshot median for rows with no listing date.' : '') + '</p>' +
+      '<table class="oddsx"><tr><th>Feature</th><th>Value</th><th>Fitted coef</th><th>Logit contribution</th></tr>' +
+      '<tr><td>Category offset (' + esc(r.category || '—') + ')</td><td>' + pct(1 / (1 + Math.exp(-r.model.cat_offset))) + ' listing rate</td><td>—</td><td>' + num(r.model.cat_offset, 2) + '</td></tr>' +
+      '<tr><td>Intercept</td><td>—</td><td>—</td><td>' + num(V.odds.intercept, 2) + '</td></tr>' + oxRows +
+      '<tr><td><b>Sum &rarr; raw odds</b></td><td></td><td></td><td><b>' + num(oxSum, 2) + ' &rarr; ' + pct(oxRaw) + '</b></td></tr></table>' +
+      '<p class="hint">Platt a=' + num(V.odds.platt_a, 3) + ', b=' + num(V.odds.platt_b, 3) + ' maps raw ' + pct(oxRaw) + ' &rarr; calibrated ' + pct(r.odds) + '.</p>';
     $('detail-body').innerHTML =
       '<h2>' + esc(r.name) + '</h2>' +
       '<p>Rank ' + r.rank + ' · ' + esc(r.category || '—') + ' · ' + esc(r.chains.join(', ')) + ' · TVL ' + money(r.tvl_usd) +
       ' · age ' + days(r.age_days) + ' · 7d ' + change(r.change_7d) + '</p>' +
       '<nav class="dtabs" aria-label="Detail sections">' +
-      '<button type="button" data-dtab="overview" class="active">Overview</button>' +
-      '<button type="button" data-dtab="farm">Farm plan</button>' +
+      '<button type="button" data-dtab="farm" class="active">Farm plan</button>' +
+      '<button type="button" data-dtab="overview">Overview</button>' +
       '<button type="button" data-dtab="validation">Validation</button>' +
       '</nav>' +
+      '<p class="recheck"><span class="check ' + (impliedOk ? 'ok' : 'bad') + '">' + (impliedOk ? '✓' : '✗') + '</span> implied = round(fitted × odds) · ' +
+      '<span class="check ' + (fittedOk ? 'ok' : 'bad') + '">' + (fittedOk ? '✓' : '✗') + '</span> fitted from the size curve · ' +
+      '<span class="check ' + (oddsOk ? 'ok' : 'bad') + '">' + (oddsOk ? '✓' : '✗') + '</span> odds via Platt — ' +
+      '<button type="button" class="recheck-link" data-scroll="validation">details</button></p>' +
+      '<div id="dtab-farm"><h3>Farm plan</h3><ol>' + steps + '</ol>' +
+      '<p class="' + (verdict.indexOf('Verdict: CLEAR.') === 0 ? 'verdict-clear' : 'verdict-no') + '">' + esc(verdict) + '</p></div>' +
       '<div id="dtab-overview"><h3>Model breakdown</h3>' + dl([
         ['Fitted value', money(r.fitted_value_usd) + ' = exp(' + num(r.model.category_effect) + ' category + ' + num(V.value.intercept) + ' intercept + ' + num(V.value.slope) + ' × ' + num(r.model.log_tvl) + ' logTVL) × ' + money(r.tvl_usd)],
         ['Odds (raw → calibrated)', pct(r.odds_raw) + ' → ' + pct(r.odds) + ' (Platt a=' + num(V.odds.platt_a, 3) + ', b=' + num(V.odds.platt_b, 3) + ')'],
         ['Implied value', '<b>' + money(r.implied_value_usd) + '</b> = fitted × odds'],
         ['Rank range', rangeText(r.rank_range) + ' at 90% over ' + B.draws + ' seeded value-fit refits (min ' + r.rank_range.min + ', max ' + r.rank_range.max + ', median ' + r.rank_range.median + ') — the board rank itself stays ' + r.rank],
-      ]) + '</div>' +
-      '<div id="dtab-farm" hidden><h3>Farm plan</h3><ol>' + steps + '</ol>' +
-      '<p class="' + (verdict.indexOf('Verdict: CLEAR.') === 0 ? 'verdict-clear' : 'verdict-no') + '">' + esc(verdict) + '</p></div>' +
-      '<div id="dtab-validation" hidden><h3>Recomputation check</h3><p>' +
+      ]) + oddsTable + '</div>' +
+      '<div id="dtab-validation"><h3>Recomputation check</h3><p>' +
       '<span class="check ' + (impliedOk ? 'ok' : 'bad') + '">' + (impliedOk ? '✓' : '✗') + ' implied = round(fitted × odds): ' + money(recomputed) + '</span><br>' +
       '<span class="check ' + (fittedOk ? 'ok' : 'bad') + '">' + (fittedOk ? '✓' : '✗') + ' fitted from the size curve: ' + money(fittedCheck) + ' (' + (fittedDelta * 100).toFixed(2) + '%)</span><br>' +
-      '<span class="check ' + (oddsOk ? 'ok' : 'bad') + '">' + (oddsOk ? '✓' : '✗') + ' calibrated odds from raw via Platt: ' + pct(oddsCheck) + '</span></p>' +
-      '<p class="hint">Each check recomputes a figure from this row&rsquo;s own data; all three must pass for the row to be trusted.</p></div>';
+      '<span class="check ' + (oddsOk ? 'ok' : 'bad') + '">' + (oddsOk ? '✓' : '✗') + ' calibrated odds from raw via Platt: ' + pct(oddsCheck) + '</span><br>' +
+      '<span class="check ' + (oxOk ? 'ok' : 'bad') + '">' + (oxOk ? '✓' : '✗') + ' odds from the 11 features: raw ' + pct(oxRaw) + ' vs stored ' + pct(r.odds_raw) + '</span></p>' +
+      '<p class="hint">Each check recomputes a figure from this row&rsquo;s own data; all four must pass for the row to be trusted.</p></div>';
+    // The section buttons are scroll anchors now: every section is always visible, so
+    // a button jumps to its section instead of hiding the others.
     document.querySelectorAll('#detail-body [data-dtab]').forEach(function (b) {
       b.addEventListener('click', function () {
         document.querySelectorAll('#detail-body [data-dtab]').forEach(function (x) { x.classList.toggle('active', x === b); });
-        ['overview', 'farm', 'validation'].forEach(function (n) { $('dtab-' + n).hidden = n !== b.dataset.dtab; });
+        $('dtab-' + b.dataset.dtab).scrollIntoView({ block: 'start' });
+      });
+    });
+    document.querySelectorAll('#detail-body [data-scroll]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('#detail-body [data-dtab]').forEach(function (x) { x.classList.toggle('active', x.dataset.dtab === b.dataset.scroll); });
+        $('dtab-' + b.dataset.scroll).scrollIntoView({ block: 'start' });
       });
     });
     if (!dialog.open) dialog.showModal();

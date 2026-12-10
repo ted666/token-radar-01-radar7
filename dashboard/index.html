@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-accent="teal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,17 +9,18 @@
 <body>
 <header>
   <h1>Token Radar</h1>
-  <p id="lede">Pre-token protocols, ranked by implied value: a Huber size curve times the
-  Platt-calibrated odds of listing a token. Every figure follows from the sealed snapshot;
-  no protocol name is special-cased.</p>
+  <p id="lede">Pre-token protocols, ranked by implied value: fitted value × calibrated odds.
+  Fitted value comes from TVL alone; the odds come from eleven snapshot features — logTVL, 7-day growth,
+  age, chain count, two missing-field markers and three name-form markers. Every figure follows from
+  the sealed snapshot; no protocol name is special-cased.</p>
   <p id="meta"></p>
   <div id="theme">
     <span>Theme</span>
-    <button type="button" data-theme="light" class="active">Light</button>
-    <button type="button" data-theme="dark">Dark</button>
+    <button type="button" data-theme="light">Light</button>
+    <button type="button" data-theme="dark" class="active">Dark</button>
     <span class="accents" aria-label="Accent colour">
-      <button type="button" data-accent="blue" class="sw active" title="Blue accent" aria-label="Blue accent"></button>
-      <button type="button" data-accent="teal" class="sw" title="Teal accent" aria-label="Teal accent"></button>
+      <button type="button" data-accent="blue" class="sw" title="Blue accent" aria-label="Blue accent"></button>
+      <button type="button" data-accent="teal" class="sw active" title="Teal accent" aria-label="Teal accent"></button>
       <button type="button" data-accent="plum" class="sw" title="Plum accent" aria-label="Plum accent"></button>
     </span>
   </div>
@@ -68,7 +69,7 @@
       </thead>
       <tbody></tbody>
     </table>
-    <p class="hint">Click a row for the detail view: Overview, Farm plan and Validation tabs. Click a column header to sort; the Rank 90% column is the bootstrap rank interval, not a sort key. Star a row to pin it to the top; tick up to three rows to compare them side by side. Export CSV downloads the board as currently filtered and sorted.</p>
+    <p class="hint">Click a row for the detail view: the farm plan, model breakdown and validation checks, all in one view — use the section buttons to jump. Click a column header to sort; the Rank 90% column is the bootstrap rank interval, not a sort key. Star a row to pin it to the top; tick up to three rows to compare them side by side. Export CSV downloads the board as currently filtered and sorted.</p>
   </section>
 
   <section id="view-live" hidden>
@@ -87,16 +88,20 @@
     <div id="value-model"></div>
     <h2>Odds model</h2>
     <div id="odds-model"></div>
+    <div id="odds-coef"></div>
     <h2>Calibration deciles (out-of-fold)</h2>
     <div id="decile-chart" class="chart" aria-label="Calibration by decile: predicted versus actual"></div>
     <table id="deciles">
       <thead><tr><th>Decile</th><th>n</th><th>Predicted (raw)</th><th>Predicted (calibrated)</th><th>Actual rate</th></tr></thead>
       <tbody></tbody>
     </table>
+    <h2>Model sandbox</h2>
+    <div id="sandbox"></div>
     <h2>Ledger: all 758 protocols accounted for</h2>
     <div id="ledger"></div>
     <h2>How to read this radar</h2>
     <div id="method"></div>
+    <!-- FARM-GLANCE -->
   </section>
 </main>
 

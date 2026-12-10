@@ -187,6 +187,8 @@ export interface BoardRow {
     fitted_value_usd: number;
     odds_raw: number;
     odds: number;
+    odds_x: number[];
+    cat_offset: number;
   };
   rank_range: RankRange;
   farm_steps: string[];
@@ -212,6 +214,8 @@ export interface RadarRow {
   model: {
     log_tvl: number;
     category_effect: number;
+    odds_x: number[];
+    cat_offset: number;
   };
   rank_range: RankRange;
   farm_steps: string[];
@@ -1155,8 +1159,8 @@ export function farmSteps(p: SnapshotProtocol, age: number | null, expected: num
   const hold = holdDaysFor(age);
   const verdict = verdictFor(expected, odds, chain, model);
   const verdictLine = verdict.clears
-    ? `Verdict: CLEAR. Expected value $${Math.round(expected).toLocaleString('en-US')} at ${(odds * 100).toFixed(1)}% odds covers ${model.farm_actions} actions at about $${verdict.gasTotal.toFixed(2)} of gas (${verdict.perDollar.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x per gas dollar); bring at least $${Math.round(verdict.minCapital)} of capital.`
-    : `Verdict: NO. Expected value $${Math.round(expected).toLocaleString('en-US')} at ${(odds * 100).toFixed(1)}% odds does not cover ${model.farm_actions} actions at about $${verdict.gasTotal.toFixed(2)} of gas (${verdict.perDollar.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x per gas dollar); skip it unless the odds rise.`;
+    ? `Verdict: CLEAR. Expected value $${Math.round(expected).toLocaleString('en-US')} at ${(odds * 100).toFixed(1)}% odds covers ${model.farm_actions} qualifying actions at the main chain's gas, about $${verdict.gasTotal.toFixed(2)} of gas (${verdict.perDollar.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x per gas dollar); bring at least $${Math.round(verdict.minCapital)} of capital.`
+    : `Verdict: NO. Expected value $${Math.round(expected).toLocaleString('en-US')} at ${(odds * 100).toFixed(1)}% odds does not cover ${model.farm_actions} qualifying actions at the main chain's gas, about $${verdict.gasTotal.toFixed(2)} of gas (${verdict.perDollar.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x per gas dollar); skip it unless the odds rise.`;
   return [
     {
       text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
@@ -1286,7 +1290,8 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants, fig: Snaps
     const rawR = Math.round(raw * 1e4) / 1e4;
     const oddsR = Math.round(odds * 1e4) / 1e4;
     const implied = Math.max(1, Math.round(fittedR * oddsR));
-    return { p, age, fittedR, rawR, oddsR, implied };
+    const ox = oddsFeatures(p, fig, snapshot.as_of);
+    return { p, age, fittedR, rawR, oddsR, implied, ox };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => {
@@ -1316,6 +1321,8 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants, fig: Snaps
         fitted_value_usd: s.fittedR,
         odds_raw: s.rawR,
         odds: s.oddsR,
+        odds_x: s.ox.map((v) => Math.round(v * 1e4) / 1e4),
+        cat_offset: Math.round(logit(om.rates.get(s.p.category ?? '') ?? om.grand) * 1e4) / 1e4,
       },
       rank_range: { lo: i + 1, hi: i + 1, min: i + 1, max: i + 1, median: i + 1 },
       farm_steps: farmSteps(s.p, s.age, s.implied, s.oddsR, model).map(stepText),
@@ -1425,6 +1432,8 @@ export function radarRow(row: BoardRow, watchlist: boolean): RadarRow {
     model: {
       log_tvl: row.model.log_tvl,
       category_effect: row.model.category_effect,
+      odds_x: row.model.odds_x,
+      cat_offset: row.model.cat_offset,
     },
     rank_range: row.rank_range,
     farm_steps: row.farm_steps,
