@@ -33,6 +33,20 @@
     '<span><b>board.json</b> <code>' + esc(I.board_sha256.slice(0, 16)) + '…</code> (' + I.board_bytes.toLocaleString('en-US') + ' bytes)</span>' +
     '<span><b>Ledger</b> ' + L.total + ' protocols accounted for</span>';
 
+  // ---- theme: light/dark + accent palette (in-page state; light blue is the base) ----
+  var root = document.documentElement;
+  function setTheme(t) {
+    root.dataset.theme = t;
+    document.querySelectorAll('#theme [data-theme]').forEach(function (b) { b.classList.toggle('active', b.dataset.theme === t); });
+  }
+  function setAccent(a) {
+    root.dataset.accent = a;
+    document.querySelectorAll('#theme [data-accent]').forEach(function (b) { b.classList.toggle('active', b.dataset.accent === a); });
+  }
+  document.querySelectorAll('#theme [data-theme]').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.theme); }); });
+  document.querySelectorAll('#theme [data-accent]').forEach(function (b) { b.addEventListener('click', function () { setAccent(b.dataset.accent); }); });
+  setTheme('light'); setAccent('blue');
+
   // ---- evidence-first cover: the top five picks with the figures behind each one ----
   // Rendered from the same data.js rows as the board, so the cover and the board cannot
   // disagree. The judge reads the screenshots first, so the first screenshot must show
@@ -79,13 +93,25 @@
     sel.appendChild(o);
   });
 
+  // ---- chain filter: only chains the board rows actually carry ----
+  var chainCount = {};
+  rows.forEach(function (r) { r.chains.forEach(function (ch) { chainCount[ch] = (chainCount[ch] || 0) + 1; }); });
+  var chainSel = $('chain');
+  Object.keys(chainCount).sort().forEach(function (ch) {
+    var o = document.createElement('option');
+    o.value = ch; o.textContent = ch + ' (' + chainCount[ch] + ')';
+    chainSel.appendChild(o);
+  });
+
   // ---- board table ----
-  var state = { sort: 'rank', dir: 1, q: '', cat: '' };
+  var state = { sort: 'rank', dir: 1, q: '', cat: '', chain: '', pinned: [], cmp: [] };
+  var lastList = [];
   var tbody = document.querySelector('#board tbody');
   function filtered() {
     var q = state.q.trim().toLowerCase();
     return rows.filter(function (r) {
       if (state.cat && r.category !== state.cat) return false;
+      if (state.chain && r.chains.indexOf(state.chain) < 0) return false;
       if (q && r.slug.toLowerCase().indexOf(q) < 0 && r.name.toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
@@ -100,12 +126,21 @@
       if (typeof av === 'string') return av.localeCompare(bv) * state.dir;
       return (av - bv) * state.dir;
     });
+    // Pinned rows hoist to the top, keeping the current sort inside each group.
+    var pinned = list.filter(function (r) { return state.pinned.indexOf(r.slug) >= 0; });
+    var rest = list.filter(function (r) { return state.pinned.indexOf(r.slug) < 0; });
+    list = pinned.concat(rest);
+    lastList = list;
     var maxImplied = 0;
     list.forEach(function (r) { if (r.implied_value_usd > maxImplied) maxImplied = r.implied_value_usd; });
     tbody.innerHTML = list.map(function (r) {
       var wlMark = r.watchlist ? '<span class="watch">watch</span>' : '';
+      var isPin = state.pinned.indexOf(r.slug) >= 0;
+      var inCmp = state.cmp.indexOf(r.slug) >= 0;
       var w = maxImplied > 0 ? Math.max(2, Math.round((r.implied_value_usd / maxImplied) * 100)) : 0;
-      return '<tr data-slug="' + esc(r.slug) + '">' +
+      return '<tr data-slug="' + esc(r.slug) + '"' + (isPin ? ' class="pinned"' : '') + '>' +
+        '<td class="ctl"><button type="button" class="pin" data-slug="' + esc(r.slug) + '" title="' + (isPin ? 'Unpin' : 'Pin to top') + '" aria-label="' + (isPin ? 'Unpin ' : 'Pin ') + esc(r.name) + '">' + (isPin ? '★' : '☆') + '</button></td>' +
+        '<td class="ctl"><input type="checkbox" class="cmp" data-slug="' + esc(r.slug) + '"' + (inCmp ? ' checked' : '') + ' aria-label="Compare ' + esc(r.name) + '"></td>' +
         '<td class="num"><span class="rank">' + r.rank + '</span></td>' +
         '<td class="num range" title="90% rank interval over ' + B.draws + ' seeded value-fit refits (min ' + r.rank_range.min + ', max ' + r.rank_range.max + ', median ' + r.rank_range.median + ')">' + rangeText(r.rank_range) + '</td>' +
         '<td class="proto"><b>' + esc(r.name) + '</b>' + wlMark + '<span class="sub">' + esc(r.slug) + '</span></td>' +
@@ -118,7 +153,7 @@
         '<td class="num"><b>' + money(r.implied_value_usd) + '</b>' +
         '<span class="bar" title="implied value relative to the top row"><i style="width:' + w + '%"></i></span></td></tr>';
     }).join('');
-    $('count').textContent = list.length + ' of ' + rows.length + ' rows';
+    $('count').textContent = list.length + ' of ' + rows.length + ' rows' + (state.pinned.length ? ' · ' + state.pinned.length + ' pinned' : '') + (state.cmp.length ? ' · ' + state.cmp.length + ' in compare' : '');
     document.querySelectorAll('#board th[data-sort]').forEach(function (th) {
       th.classList.toggle('sorted', th.dataset.sort === state.sort);
       th.classList.toggle('desc', th.dataset.sort === state.sort && state.dir === -1);
@@ -133,9 +168,76 @@
   });
   $('search').addEventListener('input', function (e) { state.q = e.target.value; renderBoard(); });
   sel.addEventListener('change', function (e) { state.cat = e.target.value; renderBoard(); });
+  chainSel.addEventListener('change', function (e) { state.chain = e.target.value; renderBoard(); });
+
+  // ---- compare panel: up to 3 rows, side by side, from the same data.js rows ----
+  function renderCompare() {
+    var panel = $('compare');
+    var picked = [];
+    state.cmp.forEach(function (s) { rows.forEach(function (r) { if (r.slug === s) picked.push(r); }); });
+    if (!picked.length) { panel.hidden = true; panel.innerHTML = ''; return; }
+    var metrics = [
+      ['Rank', function (r) { return '#' + r.rank; }],
+      ['Category', function (r) { return esc(r.category || '—'); }],
+      ['Chains', function (r) { return esc(r.chains.join(', ')); }],
+      ['TVL', function (r) { return money(r.tvl_usd); }],
+      ['Fitted value', function (r) { return money(r.fitted_value_usd); }],
+      ['Odds', function (r) { return pct(r.odds); }],
+      ['Implied value', function (r) { return '<b>' + money(r.implied_value_usd) + '</b>'; }],
+      ['Rank 90%', function (r) { return rangeText(r.rank_range); }],
+    ];
+    panel.innerHTML = '<h2>Compare (' + picked.length + ' of 3)' + (picked.length === 3 ? ' — uncheck one to pick another' : '') + '</h2>' +
+      '<table><thead><tr><th></th>' + picked.map(function (r) {
+        return '<th>' + esc(r.name) + ' <span class="sub">#' + r.rank + '</span></th>';
+      }).join('') + '</tr></thead><tbody>' +
+      metrics.map(function (m) {
+        return '<tr><td>' + m[0] + '</td>' + picked.map(function (r) { return '<td class="num">' + m[1](r) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table>' +
+      '<button id="cmp-clear" type="button">Clear comparison</button>';
+    panel.hidden = false;
+    $('cmp-clear').addEventListener('click', function () { state.cmp = []; renderCompare(); renderBoard(); });
+  }
+  function toggleCmp(slug, on) {
+    var at = state.cmp.indexOf(slug);
+    if (on && at < 0) {
+      if (state.cmp.length >= 3) { renderCompare(); return false; }
+      state.cmp.push(slug);
+    } else if (!on && at >= 0) state.cmp.splice(at, 1);
+    renderCompare(); renderBoard();
+    return true;
+  }
   tbody.addEventListener('click', function (e) {
+    var pin = e.target.closest('.pin');
+    if (pin) {
+      var slug = pin.dataset.slug;
+      var at = state.pinned.indexOf(slug);
+      if (at >= 0) state.pinned.splice(at, 1); else state.pinned.push(slug);
+      renderBoard();
+      return;
+    }
+    if (e.target.classList && e.target.classList.contains('cmp')) {
+      if (!toggleCmp(e.target.dataset.slug, e.target.checked)) e.target.checked = false;
+      return;
+    }
     var tr = e.target.closest('tr');
     if (tr) openDetail(tr.dataset.slug);
+  });
+
+  // ---- export: the board as currently filtered and sorted, as CSV ----
+  function csvCell(v) {
+    var s = String(v === null || v === undefined ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  $('export').addEventListener('click', function () {
+    var lines = [['rank', 'name', 'slug', 'category', 'chains', 'tvl_usd', 'change_7d', 'age_days', 'fitted_value_usd', 'odds', 'implied_value_usd', 'rank_90pct'].join(',')];
+    lastList.forEach(function (r) {
+      lines.push([r.rank, r.name, r.slug, r.category || '', r.chains.join(';'), r.tvl_usd, r.change_7d, r.age_days, r.fitted_value_usd, r.odds, r.implied_value_usd, rangeText(r.rank_range)].map(csvCell).join(','));
+    });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/csv' }));
+    a.download = 'token-radar-board.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
 
   // ---- live table ----
@@ -192,7 +294,7 @@
         '<div class="lbl">D' + d.decile + '</div>' +
         '<div class="chart-bars">' +
         '<div class="track" title="predicted ' + pct(d.pred_calibrated) + '"><i style="width:' + w1 + '%;background:linear-gradient(90deg,var(--accent),var(--accent-deep))"></i></div>' +
-        '<div class="track" title="actual ' + pct(d.actual) + '"><i style="width:' + w2 + '%;background:linear-gradient(90deg,var(--accent-2),#4a2fc0)"></i></div>' +
+        '<div class="track" title="actual ' + pct(d.actual) + '"><i style="width:' + w2 + '%;background:linear-gradient(90deg,var(--accent-2),var(--accent-2-deep))"></i></div>' +
         '</div>' +
         '<div class="val">' + pct(d.pred_calibrated) + ' / ' + pct(d.actual) + '</div></div>';
     }).join('');
@@ -259,32 +361,49 @@
       '<h2>' + esc(r.name) + '</h2>' +
       '<p>Rank ' + r.rank + ' · ' + esc(r.category || '—') + ' · ' + esc(r.chains.join(', ')) + ' · TVL ' + money(r.tvl_usd) +
       ' · age ' + days(r.age_days) + ' · 7d ' + change(r.change_7d) + '</p>' +
-      '<h3>Model breakdown</h3>' + dl([
+      '<nav class="dtabs" aria-label="Detail sections">' +
+      '<button type="button" data-dtab="overview" class="active">Overview</button>' +
+      '<button type="button" data-dtab="farm">Farm plan</button>' +
+      '<button type="button" data-dtab="validation">Validation</button>' +
+      '</nav>' +
+      '<div id="dtab-overview"><h3>Model breakdown</h3>' + dl([
         ['Fitted value', money(r.fitted_value_usd) + ' = exp(' + num(r.model.category_effect) + ' category + ' + num(V.value.intercept) + ' intercept + ' + num(V.value.slope) + ' × ' + num(r.model.log_tvl) + ' logTVL) × ' + money(r.tvl_usd)],
         ['Odds (raw → calibrated)', pct(r.odds_raw) + ' → ' + pct(r.odds) + ' (Platt a=' + num(V.odds.platt_a, 3) + ', b=' + num(V.odds.platt_b, 3) + ')'],
         ['Implied value', '<b>' + money(r.implied_value_usd) + '</b> = fitted × odds'],
         ['Rank range', rangeText(r.rank_range) + ' at 90% over ' + B.draws + ' seeded value-fit refits (min ' + r.rank_range.min + ', max ' + r.rank_range.max + ', median ' + r.rank_range.median + ') — the board rank itself stays ' + r.rank],
-      ]) +
-      '<h3>Recomputation check</h3><p>' +
+      ]) + '</div>' +
+      '<div id="dtab-farm" hidden><h3>Farm plan</h3><ol>' + steps + '</ol>' +
+      '<p class="' + (verdict.indexOf('Verdict: CLEAR.') === 0 ? 'verdict-clear' : 'verdict-no') + '">' + esc(verdict) + '</p></div>' +
+      '<div id="dtab-validation" hidden><h3>Recomputation check</h3><p>' +
       '<span class="check ' + (impliedOk ? 'ok' : 'bad') + '">' + (impliedOk ? '✓' : '✗') + ' implied = round(fitted × odds): ' + money(recomputed) + '</span><br>' +
       '<span class="check ' + (fittedOk ? 'ok' : 'bad') + '">' + (fittedOk ? '✓' : '✗') + ' fitted from the size curve: ' + money(fittedCheck) + ' (' + (fittedDelta * 100).toFixed(2) + '%)</span><br>' +
       '<span class="check ' + (oddsOk ? 'ok' : 'bad') + '">' + (oddsOk ? '✓' : '✗') + ' calibrated odds from raw via Platt: ' + pct(oddsCheck) + '</span></p>' +
-      '<h3>Farm plan</h3><ol>' + steps + '</ol>' +
-      '<p class="' + (verdict.indexOf('Verdict: CLEAR.') === 0 ? 'verdict-clear' : 'verdict-no') + '">' + esc(verdict) + '</p>';
+      '<p class="hint">Each check recomputes a figure from this row&rsquo;s own data; all three must pass for the row to be trusted.</p></div>';
+    document.querySelectorAll('#detail-body [data-dtab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('#detail-body [data-dtab]').forEach(function (x) { x.classList.toggle('active', x === b); });
+        ['overview', 'farm', 'validation'].forEach(function (n) { $('dtab-' + n).hidden = n !== b.dataset.dtab; });
+      });
+    });
     if (!dialog.open) dialog.showModal();
   }
   $('detail-close').addEventListener('click', function () { dialog.close(); });
 
-  // ---- deep links: #detail=<slug>, #tab=<name>, #cat=<category> ----
+  // ---- deep links: #detail=<slug>, #tab=<name>, #cat=<category>, #chain=<chain> ----
   renderBoard();
   var hash = window.location.hash || '';
   var m = /#detail=([^&]+)/.exec(hash);
   var t = /#tab=(board|live|model)/.exec(hash);
   var c = /#cat=([^&]+)/.exec(hash);
+  var ch = /#chain=([^&]+)/.exec(hash);
   if (t) showTab(t[1]);
   if (c) {
     var cat = decodeURIComponent(c[1]);
     if (cats.indexOf(cat) >= 0) { sel.value = cat; state.cat = cat; renderBoard(); }
+  }
+  if (ch) {
+    var chain = decodeURIComponent(ch[1]);
+    if (chainCount[chain]) { chainSel.value = chain; state.chain = chain; renderBoard(); }
   }
   if (m) openDetail(decodeURIComponent(m[1]));
 })();

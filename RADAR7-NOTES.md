@@ -741,3 +741,45 @@ picks correct, all ✓ CLEAR; detail dialog checks all green; Lending filter 15 
 dossier 764,695 → 815,775 B (≤1.5 MiB), byte-identical to a fresh buildDossier;
 sealed gate 8/8 PASS. Shoot script copy: ~/workspace/makefun/radar7-shots/shoot-chase.js
 (original untouched). Everything uncommitted in this worktree; nothing pushed or submitted.
+
+## 12. Dashboard revision (2026-12-10, WIB) — criteria 4–5, judge's own words
+
+The submitted chase candidate scored 91.7926% (12/12 judge matches won, thin margins
+2–3 of 5). The judge's written reasons: the value model and farm plans win decisively;
+points were lost ONLY on criteria 4 (dashboard as a page) and 5 (looks) — the opposing
+entries edge us on compare, pins, chain filter, palette, export, detail tabs, dark
+theme. This revision adds exactly those six, dashboard-only. Nothing that wins was
+touched: lib/model.ts, main.ts, out/board.json and out/data.js are byte-identical to
+the submitted commit (board.json sha256 4f79b671…).
+
+Features (all from real row data, no hardcoded numbers):
+- Compare: per-row checkboxes, up to 3; a panel above the board shows category, chains,
+  TVL, fitted value, odds, implied value and rank range side by side. A 4th pick is
+  refused with the box left unchecked and a "3 of 3" note.
+- Pins: star button per row hoists pinned rows to the top (current sort kept inside each
+  group); the count line reports how many are pinned.
+- Chain filter: dropdown of the 119 chains the board rows actually carry, with per-chain
+  counts (Ethereum 97, Base 39, Binance 35, …); deep link #chain=<name> added.
+- Export CSV: downloads the board as currently filtered and sorted (header + 198 rows),
+  via Blob; filename token-radar-board.csv.
+- Detail tabs: the dialog now has Overview (identity + model breakdown), Farm plan
+  (the 10 steps + verdict) and Validation (the 3 recomputation checks + what they mean).
+  Existing content reorganised, numbers untouched.
+- Palette + dark theme: Light/Dark switcher plus three accent palettes (blue base, teal,
+  plum), all as CSS variables with dark-mode variants so text stays legible. The
+  decile-chart second bar and the track background were moved to variables for the same
+  reason; #lede now uses var(--ink).
+
+Measured: dashboard source 35,118 → 47,442 B (cap 65,536); dossier 815,775 →
+828,401 B (≤1.5 MiB), byte-identical to a fresh buildDossier; two main.ts runs
+byte-identical; screenshots re-shot at 1440×900 (1-board 202,239 B, 2-detail 190,129 B,
+3-filtered 191,931 B — all ≤512 KiB) and visually verified (board shot shows the theme
+switcher, chain filter, Export CSV and the Pin/Compare columns; detail shot shows the
+tabs on Polymarket International; filtered shot shows Chain "Ethereum (97)" and
+"97 of 198 rows", with the filtered rows correct); sealed gate 8/8 PASS. Interaction
+smoke test (~/workspace/makefun/radar7-shots/test-dash.js): 15/15 pass, including pin
+hoist, compare cap refusal, CSV download, all three tabs, dark bg/ink and both accent
+modes, and the #chain deep link. Shoot script: ~/workspace/makefun/radar7-shots/shoot-dash.js
+(board shot scrolled 80px, filtered shot 300px, so the table header and first rows are
+visible under the cover). Everything uncommitted in this worktree; nothing pushed or
+submitted.

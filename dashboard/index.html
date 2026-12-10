@@ -13,6 +13,16 @@
   Platt-calibrated odds of listing a token. Every figure follows from the sealed snapshot;
   no protocol name is special-cased.</p>
   <p id="meta"></p>
+  <div id="theme">
+    <span>Theme</span>
+    <button type="button" data-theme="light" class="active">Light</button>
+    <button type="button" data-theme="dark">Dark</button>
+    <span class="accents" aria-label="Accent colour">
+      <button type="button" data-accent="blue" class="sw active" title="Blue accent" aria-label="Blue accent"></button>
+      <button type="button" data-accent="teal" class="sw" title="Teal accent" aria-label="Teal accent"></button>
+      <button type="button" data-accent="plum" class="sw" title="Plum accent" aria-label="Plum accent"></button>
+    </span>
+  </div>
 </header>
 
 <section id="integrity" aria-label="Integrity strip"></section>
@@ -28,15 +38,22 @@
   <label>Category
     <select id="category"><option value="">All categories</option></select>
   </label>
+  <label>Chain
+    <select id="chain"><option value="">All chains</option></select>
+  </label>
+  <button id="export" type="button">Export CSV</button>
   <span id="count"></span>
 </section>
 
 <main>
   <section id="view-board">
     <section id="cover" aria-label="Top picks, with the evidence"></section>
+    <section id="compare" hidden aria-label="Comparison"></section>
     <table id="board">
       <thead>
         <tr>
+          <th class="ctl-h" title="Pin to top">Pin</th>
+          <th class="ctl-h" title="Pick up to 3 to compare">Compare</th>
           <th data-sort="rank">Rank</th>
           <th title="90% rank interval over 200 seeded bootstrap refits of the value fit">Rank 90%</th>
           <th data-sort="slug">Protocol</th>
@@ -51,9 +68,7 @@
       </thead>
       <tbody></tbody>
     </table>
-    <p class="hint">Click a row for the detail view: the model breakdown, the recomputation
-    check, the rank range, and the costed farm plan. Click a column header to sort; the
-    Rank 90% column is the bootstrap rank interval, not a sort key.</p>
+    <p class="hint">Click a row for the detail view: Overview, Farm plan and Validation tabs. Click a column header to sort; the Rank 90% column is the bootstrap rank interval, not a sort key. Star a row to pin it to the top; tick up to three rows to compare them side by side. Export CSV downloads the board as currently filtered and sorted.</p>
   </section>
 
   <section id="view-live" hidden>
