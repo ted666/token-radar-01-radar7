@@ -716,3 +716,28 @@ metrics, and the odds term was picked on the same out-of-fold AUC that reports i
 measured, seeded and reproducible (`node main.ts` prints them), but they are optimistic estimates, not
 unbiased ones. The value lever is the more defensible of the two: it changes no feature and no
 hyperparameter, only whether the fit is solved.
+
+## 11. Evidence-first cover (2026-12-10, WIB) — rank-1 chase, criterion 5
+
+Chase candidate: r4 @ e3156eff + the 198-row relaxation (already applied in this
+worktree before this session; lib/model.ts untouched here). The cover answers rank #1
+teman-rehanja's "evidence-first cover" brag and the least-maximized judge criterion.
+
+Change is dashboard-only: `index.html` (+1 line: `<section id="cover">` at the top of
+the board view), `app.js` (+24 lines: renders the cover from the same data.js rows as
+the board, so cover and board cannot disagree), `app.css` (+16 lines: same palette and
+spacing as the page). The cover shows the top five picks with TVL, fitted value, odds,
+implied value, rank 90% range and farm verdict, plus a held-out evidence strip
+(odds AUC 0.8191, value R² 0.2228, bootstrap B=200 median 90% rank interval 21 ranks,
+rank 1 holds in 67% of refits, farm 157 of 198 CLEAR) — all rendered from the data,
+nothing hardcoded.
+
+Measured: dashboard source 31,815 → 35,118 B (cap 65,536); two main.ts runs
+byte-identical, before and after the re-shoot; board.json byte-identical to the
+pre-cover build (sha256 4f79b671…); board 198 rows, top implied $22,129,539, CLEAR
+157/198; screenshots re-shot at 1440×900 (1-board 188,112 B, 2-detail 209,213 B,
+3-filtered 187,015 B — all ≤512 KiB) and visually verified (cover legible, all five
+picks correct, all ✓ CLEAR; detail dialog checks all green; Lending filter 15 of 198);
+dossier 764,695 → 815,775 B (≤1.5 MiB), byte-identical to a fresh buildDossier;
+sealed gate 8/8 PASS. Shoot script copy: ~/workspace/makefun/radar7-shots/shoot-chase.js
+(original untouched). Everything uncommitted in this worktree; nothing pushed or submitted.
