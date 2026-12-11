@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-accent="teal">
+<html lang="en" data-theme="light" data-accent="teal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,15 +9,15 @@
 <body>
 <header>
   <h1>Token Radar</h1>
-  <p id="lede">Pre-token protocols, ranked by implied value: fitted value × calibrated odds.
-  Fitted value comes from TVL alone; the odds come from eleven snapshot features — logTVL, 7-day growth,
-  age, chain count, two missing-field markers and three name-form markers. Every figure follows from
-  the sealed snapshot; no protocol name is special-cased.</p>
+  <p id="lede">Pre-token protocols, ranked by implied value: a Huber size curve for fitted value,
+  times the Platt-calibrated odds of listing a token. The odds come from eleven snapshot features —
+  logTVL, 7-day growth, age, chain count, missing-field and name-form markers, size vs category.
+  Every figure follows from the sealed snapshot; no protocol name is special-cased.</p>
   <p id="meta"></p>
   <div id="theme">
     <span>Theme</span>
-    <button type="button" data-theme="light">Light</button>
-    <button type="button" data-theme="dark" class="active">Dark</button>
+    <button type="button" data-theme="light" class="active">Light</button>
+    <button type="button" data-theme="dark">Dark</button>
     <span class="accents" aria-label="Accent colour">
       <button type="button" data-accent="blue" class="sw" title="Blue accent" aria-label="Blue accent"></button>
       <button type="button" data-accent="teal" class="sw active" title="Teal accent" aria-label="Teal accent"></button>
@@ -49,6 +49,9 @@
 <main>
   <section id="view-board">
     <section id="cover" aria-label="Top picks, with the evidence"></section>
+    <section id="glance" aria-label="Farm plans at a glance">
+    <!-- FARM-GLANCE -->
+    </section>
     <section id="compare" hidden aria-label="Comparison"></section>
     <table id="board">
       <thead>
@@ -101,7 +104,6 @@
     <div id="ledger"></div>
     <h2>How to read this radar</h2>
     <div id="method"></div>
-    <!-- FARM-GLANCE -->
   </section>
 </main>
 

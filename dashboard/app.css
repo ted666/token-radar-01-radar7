@@ -143,6 +143,14 @@ tr.pinned .pin { color: var(--accent); }
 .cover-why, .cover-inputs { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 .cover-why b, .cover-inputs b { color: var(--ink); }
 
+/* ---- farm plans at a glance (injected by main.ts under the cover) ---- */
+#glance { margin: 8px 0 4px; padding: 10px 14px 8px; border: 1px solid var(--line); border-radius: 10px; background: linear-gradient(180deg, #f7f9fd 0%, #ffffff 100%); box-shadow: var(--shadow); }
+:root[data-theme="dark"] #glance { background: linear-gradient(180deg, #122b1e 0%, #0d1f16 100%); }
+#glance h2 { font-size: 17px; margin: 0 0 2px; letter-spacing: -0.3px; }
+#glance p { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+#glance ol { margin: 4px 0 6px; padding-left: 22px; columns: 2; column-gap: 40px; font-size: 13.5px; }
+#glance ol li { margin: 3px 0; break-inside: avoid; }
+
 /* ---- odds feature tables (detail Overview + Model view) ---- */
 .oddsx { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
 .oddsx th, .oddsx td { text-align: right; padding: 3px 8px; border-bottom: 1px solid var(--line); }
@@ -186,27 +194,30 @@ tr.pinned .pin { color: var(--accent); }
 #method b { color: var(--ink); }
 
 /* ---- detail dialog ---- */
-dialog { max-width: 760px; width: calc(100% - 40px); max-height: calc(100vh - 40px); overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; padding: 18px 26px; box-shadow: var(--shadow); background: var(--bg); color: var(--ink); }
+dialog { max-width: 880px; width: calc(100% - 40px); max-height: calc(100vh - 40px); overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; padding: 16px 26px; box-shadow: var(--shadow); background: var(--bg); color: var(--ink); }
+#detail-body { font-size: 14.5px; line-height: 1.45; }
+#detail-body > p { margin: 4px 0; }
 dialog::backdrop { background: rgba(10, 14, 22, 0.42); }
 #detail-close { float: right; font-size: 22px; line-height: 1; border: none; background: none; cursor: pointer; color: var(--muted); }
 #detail-close:hover { color: var(--ink); }
 #detail-body h2 { margin: 0 0 4px; font-size: 22px; }
-#detail-body h3 { font-size: 14px; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line-soft); color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+#detail-body h3 { font-size: 14px; margin: 12px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line-soft); color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
 #detail-body .check { font-weight: 650; }
 #detail-body .check.ok { color: var(--good); }
 #detail-body .check.bad { color: var(--bad); }
-#detail-body ol { margin: 6px 0; padding-left: 22px; }
-#detail-body ol li { margin: 4px 0; }
+#detail-body ol { margin: 6px 0; padding-left: 22px; columns: 2; column-gap: 36px; }
+#detail-body ol li { margin: 2px 0; break-inside: avoid; }
+#detail-body .verdict-clear, #detail-body .verdict-no { margin: 8px 0 0; }
 #detail-body .verdict-clear { color: var(--good); font-weight: 650; }
 #detail-body .verdict-no { color: var(--bad); font-weight: 650; }
 
-#detail-body .recheck { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+#detail-body .recheck { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 #detail-body .recheck-link { font: inherit; font-size: 13px; color: var(--accent-deep); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline; }
 #detail-body .recheck-link:hover { color: var(--accent); }
 
 /* ---- detail tabs ---- */
-.dtabs { display: flex; gap: 6px; margin: 14px 0 0; border-bottom: 1px solid var(--line); }
-.dtabs button { padding: 8px 16px; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; background: transparent; font: inherit; color: var(--muted); cursor: pointer; }
+.dtabs { display: flex; gap: 6px; margin: 10px 0 0; border-bottom: 1px solid var(--line); }
+.dtabs button { padding: 7px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; background: transparent; font: inherit; color: var(--muted); cursor: pointer; }
 .dtabs button:hover { color: var(--ink); background: var(--soft); }
 .dtabs button.active { background: var(--bg); border-color: var(--line); color: var(--ink); font-weight: 650; margin-bottom: -1px; }
 

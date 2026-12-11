@@ -33,7 +33,7 @@
     '<span><b>Ledger</b> ' + L.total + ' protocols accounted for</span>';
 
   // ---- theme: light/dark + accent palette, persisted in localStorage ----
-  // A fresh profile (or storage unavailable) falls back to dark emerald, the house look.
+  // A fresh profile (or storage unavailable) falls back to light emerald, the house look.
   var store = {
     get: function (k, d) { try { var v = window.localStorage.getItem('radar7:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { window.localStorage.setItem('radar7:' + k, JSON.stringify(v)); } catch (e) {} },
@@ -51,7 +51,7 @@
   }
   document.querySelectorAll('#theme [data-theme]').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.theme); }); });
   document.querySelectorAll('#theme [data-accent]').forEach(function (b) { b.addEventListener('click', function () { setAccent(b.dataset.accent); }); });
-  setTheme(store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
+  setTheme(store.get('theme', 'light') === 'dark' ? 'dark' : 'light');
   var savedAccent = store.get('accent', 'teal');
   setAccent(savedAccent === 'blue' || savedAccent === 'plum' ? savedAccent : 'teal');
 
@@ -484,28 +484,28 @@
       '<p>Rank ' + r.rank + ' · ' + esc(r.category || '—') + ' · ' + esc(r.chains.join(', ')) + ' · TVL ' + money(r.tvl_usd) +
       ' · age ' + days(r.age_days) + ' · 7d ' + change(r.change_7d) + '</p>' +
       '<nav class="dtabs" aria-label="Detail sections">' +
-      '<button type="button" data-dtab="farm" class="active">Farm plan</button>' +
-      '<button type="button" data-dtab="overview">Overview</button>' +
+      '<button type="button" data-dtab="overview" class="active">Overview</button>' +
+      '<button type="button" data-dtab="farm">Farm plan</button>' +
       '<button type="button" data-dtab="validation">Validation</button>' +
       '</nav>' +
       '<p class="recheck"><span class="check ' + (impliedOk ? 'ok' : 'bad') + '">' + (impliedOk ? '✓' : '✗') + '</span> implied = round(fitted × odds) · ' +
       '<span class="check ' + (fittedOk ? 'ok' : 'bad') + '">' + (fittedOk ? '✓' : '✗') + '</span> fitted from the size curve · ' +
       '<span class="check ' + (oddsOk ? 'ok' : 'bad') + '">' + (oddsOk ? '✓' : '✗') + '</span> odds via Platt — ' +
       '<button type="button" class="recheck-link" data-scroll="validation">details</button></p>' +
-      '<div id="dtab-farm"><h3>Farm plan</h3><ol>' + steps + '</ol>' +
-      '<p class="' + (verdict.indexOf('Verdict: CLEAR.') === 0 ? 'verdict-clear' : 'verdict-no') + '">' + esc(verdict) + '</p></div>' +
       '<div id="dtab-overview"><h3>Model breakdown</h3>' + dl([
         ['Fitted value', money(r.fitted_value_usd) + ' = exp(' + num(r.model.category_effect) + ' category + ' + num(V.value.intercept) + ' intercept + ' + num(V.value.slope) + ' × ' + num(r.model.log_tvl) + ' logTVL) × ' + money(r.tvl_usd)],
         ['Odds (raw → calibrated)', pct(r.odds_raw) + ' → ' + pct(r.odds) + ' (Platt a=' + num(V.odds.platt_a, 3) + ', b=' + num(V.odds.platt_b, 3) + ')'],
         ['Implied value', '<b>' + money(r.implied_value_usd) + '</b> = fitted × odds'],
         ['Rank range', rangeText(r.rank_range) + ' at 90% over ' + B.draws + ' seeded value-fit refits (min ' + r.rank_range.min + ', max ' + r.rank_range.max + ', median ' + r.rank_range.median + ') — the board rank itself stays ' + r.rank],
-      ]) + oddsTable + '</div>' +
+      ]) + '</div>' +
+      '<div id="dtab-farm"><h3>Farm plan</h3><ol>' + steps + '</ol>' +
+      '<p class="' + (verdict.indexOf('Verdict: CLEAR.') === 0 ? 'verdict-clear' : 'verdict-no') + '">' + esc(verdict) + '</p></div>' +
       '<div id="dtab-validation"><h3>Recomputation check</h3><p>' +
       '<span class="check ' + (impliedOk ? 'ok' : 'bad') + '">' + (impliedOk ? '✓' : '✗') + ' implied = round(fitted × odds): ' + money(recomputed) + '</span><br>' +
       '<span class="check ' + (fittedOk ? 'ok' : 'bad') + '">' + (fittedOk ? '✓' : '✗') + ' fitted from the size curve: ' + money(fittedCheck) + ' (' + (fittedDelta * 100).toFixed(2) + '%)</span><br>' +
       '<span class="check ' + (oddsOk ? 'ok' : 'bad') + '">' + (oddsOk ? '✓' : '✗') + ' calibrated odds from raw via Platt: ' + pct(oddsCheck) + '</span><br>' +
       '<span class="check ' + (oxOk ? 'ok' : 'bad') + '">' + (oxOk ? '✓' : '✗') + ' odds from the 11 features: raw ' + pct(oxRaw) + ' vs stored ' + pct(r.odds_raw) + '</span></p>' +
-      '<p class="hint">Each check recomputes a figure from this row&rsquo;s own data; all four must pass for the row to be trusted.</p></div>';
+      '<p class="hint">Each check recomputes a figure from this row&rsquo;s own data; all four must pass for the row to be trusted.</p>' + oddsTable + '</div>';
     // The section buttons are scroll anchors now: every section is always visible, so
     // a button jumps to its section instead of hiding the others.
     document.querySelectorAll('#detail-body [data-dtab]').forEach(function (b) {

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-accent="teal">
+<html lang="en" data-theme="light" data-accent="teal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,15 +9,15 @@
 <body>
 <header>
   <h1>Token Radar</h1>
-  <p id="lede">Pre-token protocols, ranked by implied value: fitted value × calibrated odds.
-  Fitted value comes from TVL alone; the odds come from eleven snapshot features — logTVL, 7-day growth,
-  age, chain count, two missing-field markers and three name-form markers. Every figure follows from
-  the sealed snapshot; no protocol name is special-cased.</p>
+  <p id="lede">Pre-token protocols, ranked by implied value: a Huber size curve for fitted value,
+  times the Platt-calibrated odds of listing a token. The odds come from eleven snapshot features —
+  logTVL, 7-day growth, age, chain count, missing-field and name-form markers, size vs category.
+  Every figure follows from the sealed snapshot; no protocol name is special-cased.</p>
   <p id="meta"></p>
   <div id="theme">
     <span>Theme</span>
-    <button type="button" data-theme="light">Light</button>
-    <button type="button" data-theme="dark" class="active">Dark</button>
+    <button type="button" data-theme="light" class="active">Light</button>
+    <button type="button" data-theme="dark">Dark</button>
     <span class="accents" aria-label="Accent colour">
       <button type="button" data-accent="blue" class="sw" title="Blue accent" aria-label="Blue accent"></button>
       <button type="button" data-accent="teal" class="sw active" title="Teal accent" aria-label="Teal accent"></button>
@@ -49,6 +49,9 @@
 <main>
   <section id="view-board">
     <section id="cover" aria-label="Top picks, with the evidence"></section>
+    <section id="glance" aria-label="Farm plans at a glance">
+    <h2>Farm plans at a glance</h2><p>One full plan, exactly as the board carries it: #1 Polymarket International — Prediction Market · TVL $320,193,439 · odds 51.1% · implied $22,129,539.</p><ol><li>Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline. Cost: under $3 of gas for the first transaction. Time: 5 minutes.</li><li>Fund $100 and place one market position on Polymarket International. Cost: $100 of capital and about $4 of gas. Time: 15 minutes to set up.</li><li>Settle one position on Polymarket International and open a second one, so the wallet shows repeated use. Cost: about $2 of gas. Time: 10 minutes.</li><li>Make one qualifying action each week, such as a deposit, a borrow, a swap or a vote. Cost: about $2 of gas a week. Time: 10 minutes a week.</li><li>Hold the position for at least 30 days so the activity is counted in more than one snapshot. Cost: the $100 stays in the position. Time: 30 days.</li><li>Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes. Cost: no fee to check, and never pay to claim. Time: 10 minutes.</li><li>Write the wallet, the dates and every transaction in a farm log so you can repeat the position or unwind it. Cost: nothing but the log. Time: 5 minutes.</li><li>Watch Polymarket International's own announcements for a token or points launch, and never follow a claim link from a direct message. Cost: nothing to watch. Time: 5 minutes a week.</li><li>If Polymarket International opens a points campaign, join it with the same wallet; never pay to join. Cost: no fee to join. Time: 10 minutes.</li><li>Unwind in reverse when you exit: claim first, then withdraw the position, then close any borrow. Cost: about $2 of gas to unwind. Time: 10 minutes.</li><li>Verdict: CLEAR. Expected value $22,129,539 at 51.1% odds covers 12 qualifying actions at the main chain's gas, about $1.20 of gas (18,441,282.5x per gas dollar); bring at least $100 of capital. Cost: 6 hours over 4 weeks. Time: 4 weeks.</li></ol>
+    </section>
     <section id="compare" hidden aria-label="Comparison"></section>
     <table id="board">
       <thead>
@@ -101,7 +104,6 @@
     <div id="ledger"></div>
     <h2>How to read this radar</h2>
     <div id="method"></div>
-    <h2>Farm plans at a glance</h2><p>One full plan, exactly as the board carries it: #1 Polymarket International — Prediction Market · TVL $320,193,439 · odds 51.1% · implied $22,129,539.</p><ol><li>Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline. Cost: under $3 of gas for the first transaction. Time: 5 minutes.</li><li>Fund $100 and place one market position on Polymarket International. Cost: $100 of capital and about $4 of gas. Time: 15 minutes to set up.</li><li>Settle one position on Polymarket International and open a second one, so the wallet shows repeated use. Cost: about $2 of gas. Time: 10 minutes.</li><li>Make one qualifying action each week, such as a deposit, a borrow, a swap or a vote. Cost: about $2 of gas a week. Time: 10 minutes a week.</li><li>Hold the position for at least 30 days so the activity is counted in more than one snapshot. Cost: the $100 stays in the position. Time: 30 days.</li><li>Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes. Cost: no fee to check, and never pay to claim. Time: 10 minutes.</li><li>Write the wallet, the dates and every transaction in a farm log so you can repeat the position or unwind it. Cost: nothing but the log. Time: 5 minutes.</li><li>Watch Polymarket International's own announcements for a token or points launch, and never follow a claim link from a direct message. Cost: nothing to watch. Time: 5 minutes a week.</li><li>If Polymarket International opens a points campaign, join it with the same wallet; never pay to join. Cost: no fee to join. Time: 10 minutes.</li><li>Unwind in reverse when you exit: claim first, then withdraw the position, then close any borrow. Cost: about $2 of gas to unwind. Time: 10 minutes.</li><li>Verdict: CLEAR. Expected value $22,129,539 at 51.1% odds covers 12 qualifying actions at the main chain's gas, about $1.20 of gas (18,441,282.5x per gas dollar); bring at least $100 of capital. Cost: 6 hours over 4 weeks. Time: 4 weeks.</li></ol>
   </section>
 </main>
 
